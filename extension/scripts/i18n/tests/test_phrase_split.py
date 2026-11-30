@@ -134,32 +134,30 @@ class TestTranslateViaPhrases(unittest.TestCase):
 
 
 class TestFallbackLog(unittest.TestCase):
+    # mt_fallback's primary engine is Qwen with a per-string Google fallback;
+    # NLLB is not wired into it, so these stub ``_qwen_fetch``. Both engine
+    # fetches are stubbed in every case so no model or network call can happen.
     def setUp(self) -> None:
         mt.reset_engine_stats()  # also clears the fallback log
 
     def test_english_left_is_recorded(self) -> None:
-        # NLLB and Google both fail -> string left English -> must be reported.
-        with mock.patch.object(mt, "_primary_engine", return_value="nllb"), \
-             mock.patch.object(mt, "_mt_env_enabled", return_value=True), \
-             mock.patch.object(mt, "_nllb_fetch", return_value=None), \
-             mock.patch.object(mt, "_google_fetch", return_value=None):
+        # Qwen and Google both fail -> string left English -> must be reported.
+        with mock.patch.object(mt, "_primary_engine", return_value="qwen"),              mock.patch.object(mt, "_mt_env_enabled", return_value=True),              mock.patch.object(mt, "_qwen_fetch", return_value=None),              mock.patch.object(mt, "_google_fetch", return_value=None):
             mt.machine_translate("Untranslatable thing", "ar", cache={})
         self.assertIn(("ar", "english", "Untranslatable thing"), mt.fallback_log())
 
-    def test_google_fallback_under_nllb_is_recorded(self) -> None:
-        # NLLB declined, Google produced it -> reported as a google fallback.
-        with mock.patch.object(mt, "_primary_engine", return_value="nllb"), \
-             mock.patch.object(mt, "_mt_env_enabled", return_value=True), \
-             mock.patch.object(mt, "_nllb_fetch", return_value=None), \
-             mock.patch.object(mt, "_google_fetch", return_value="ترجمة"):
+    def test_google_fallback_under_qwen_is_recorded(self) -> None:
+        # Qwen declined, Google produced it -> reported as a google fallback.
+        with mock.patch.object(mt, "_primary_engine", return_value="qwen"),              mock.patch.object(mt, "_mt_env_enabled", return_value=True),              mock.patch.object(mt, "_qwen_fetch", return_value=None),              mock.patch.object(mt, "_google_fetch", return_value="ترجمة"):
             mt.machine_translate("Hello there", "ar", cache={})
         self.assertIn(("ar", "google", "Hello there"), mt.fallback_log())
 
-    def test_nllb_success_not_recorded(self) -> None:
-        with mock.patch.object(mt, "_primary_engine", return_value="nllb"), \
-             mock.patch.object(mt, "_mt_env_enabled", return_value=True), \
-             mock.patch.object(mt, "_nllb_fetch", return_value="ترجمة جيدة"):
-            mt.machine_translate("Hello there", "ar", cache={})
+    def test_qwen_success_not_recorded(self) -> None:
+        # A primary-engine success is not a fallback and must not reach Google.
+        with mock.patch.object(mt, "_primary_engine", return_value="qwen"),              mock.patch.object(mt, "_mt_env_enabled", return_value=True),              mock.patch.object(mt, "_qwen_fetch", return_value="ترجمة جيدة"),              mock.patch.object(mt, "_google_fetch") as google:
+            out = mt.machine_translate("Hello there", "ar", cache={})
+        self.assertEqual(out, "ترجمة جيدة")
+        google.assert_not_called()
         self.assertEqual(mt.fallback_log(), [])
 
 

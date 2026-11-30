@@ -844,7 +844,14 @@ def _terminate_tree(pid: int, *, is_daemon: bool = False, log=None) -> bool:
     for sig, label in ((signal.SIGTERM, "TERM"), (signal.SIGKILL, "KILL")):
         try:
             if is_daemon:
-                os.killpg(pid, sig)
+                try:
+                    os.killpg(pid, sig)
+                except ProcessLookupError:
+                    # ESRCH here means "no GROUP with this id", which does not
+                    # prove the PID is gone. Returning success on it left a
+                    # live non-leader unsignalled, so try the exact PID; if
+                    # that is missing too, the handler below reports success.
+                    os.kill(pid, sig)
             else:
                 os.kill(pid, sig)
         except ProcessLookupError:
@@ -858,9 +865,8 @@ def _terminate_tree(pid: int, *, is_daemon: bool = False, log=None) -> bool:
             say(f"    [ollama] PID {pid} — permission denied sending SIG{label}")
             return False
         except OSError:
-            # Anything else (e.g. killpg on a PID that is not a valid PGID) —
-            # fall back to a bare kill of the exact PID before giving up on
-            # this signal.
+            # Any other OS error from either call — retry as a bare kill of
+            # the exact PID before giving up on this signal.
             try:
                 os.kill(pid, sig)
             except ProcessLookupError:

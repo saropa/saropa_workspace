@@ -38,6 +38,34 @@ import qwen_engine as qe  # noqa: E402 — path injected above
 _FAKE_SIGKILL = 9
 
 
+# Safety net under every per-test mock. A test that misses one OS boundary must
+# fail loudly instead of reaching the machine: on Windows os.kill(pid, SIGTERM)
+# is TerminateProcess, so a single missed patch kills whatever owns that PID.
+# create=True covers killpg, which does not exist on Windows. Per-test patches
+# stack on top of these and restore back to them.
+_OS_GUARDS = [
+    mock.patch.object(owner, name, create=True, side_effect=AssertionError(
+        f"unmocked OS call: {name}"))
+    for owner, name in (
+        (qe.os, "kill"),
+        (qe.os, "killpg"),
+        (qe.subprocess, "run"),
+        (qe.subprocess, "Popen"),
+        (qe.urllib.request, "urlopen"),
+    )
+]
+
+
+def setUpModule() -> None:
+    for guard in _OS_GUARDS:
+        guard.start()
+
+
+def tearDownModule() -> None:
+    for guard in reversed(_OS_GUARDS):
+        guard.stop()
+
+
 def _proc(pid: int, ppid: int, name: str, gb: float = 1.0) -> qe._ProcInfo:
     """Build one snapshot row without touching the real process table."""
     return qe._ProcInfo(pid=pid, ppid=ppid, name=name, commit_bytes=int(gb * 1024**3))
@@ -106,29 +134,51 @@ class TestPosixKillShape(unittest.TestCase):
     def test_group_signalled_term_then_kill(self) -> None:
         # Never dies, so both escalation steps are exercised. os.killpg and
         # SIGKILL are POSIX-only names, so they are created for the duration
-        # of the test — this suite also runs on Windows.
+        # of the test — this suite also runs on Windows. is_daemon=True is what
+        # selects the group path; without it the code signals the bare PID.
         with mock.patch.object(qe.sys, "platform", "linux"), \
                 mock.patch.object(qe.signal, "SIGKILL", _FAKE_SIGKILL, create=True), \
                 mock.patch.object(qe.os, "killpg", create=True) as killpg, \
+                mock.patch.object(qe.os, "kill") as kill, \
+                mock.patch.object(qe, "_wait_pid_gone", return_value=False), \
+                mock.patch.object(qe, "_pid_alive", return_value=False):
+            qe._terminate_tree(777, is_daemon=True)
+        self.assertEqual(
+            [c.args for c in killpg.call_args_list],
+            [(777, signal.SIGTERM), (777, _FAKE_SIGKILL)],
+        )
+        # The group signal worked, so no bare-PID signal is wanted on top.
+        kill.assert_not_called()
+
+    def test_non_daemon_pid_is_never_group_signalled(self) -> None:
+        # Orphan PIDs are not group leaders; killpg on one could hit a
+        # stranger's process group, so only the exact PID may be signalled.
+        with mock.patch.object(qe.sys, "platform", "linux"), \
+                mock.patch.object(qe.signal, "SIGKILL", _FAKE_SIGKILL, create=True), \
+                mock.patch.object(qe.os, "killpg", create=True) as killpg, \
+                mock.patch.object(qe.os, "kill") as kill, \
                 mock.patch.object(qe, "_wait_pid_gone", return_value=False), \
                 mock.patch.object(qe, "_pid_alive", return_value=False):
             qe._terminate_tree(777)
+        killpg.assert_not_called()
         self.assertEqual(
-            [c.args for c in killpg.call_args_list],
+            [c.args for c in kill.call_args_list],
             [(777, signal.SIGTERM), (777, _FAKE_SIGKILL)],
         )
 
     def test_falls_back_to_bare_pid_when_not_a_group_leader(self) -> None:
         # A PID that leads no group still has to be reachable; the fallback must
-        # target the same PID rather than silently doing nothing.
+        # target the same PID rather than silently doing nothing. killpg reports
+        # a missing group as ProcessLookupError (ESRCH).
         with mock.patch.object(qe.sys, "platform", "linux"), \
                 mock.patch.object(qe.signal, "SIGKILL", _FAKE_SIGKILL, create=True), \
                 mock.patch.object(qe.os, "killpg", create=True,
                                   side_effect=ProcessLookupError), \
-                mock.patch.object(qe.os, "kill", create=True) as kill, \
+                mock.patch.object(qe.os, "kill") as kill, \
                 mock.patch.object(qe, "_wait_pid_gone", return_value=True):
-            qe._terminate_tree(888)
-        self.assertEqual(kill.call_args.args, (888, signal.SIGTERM))
+            self.assertTrue(qe._terminate_tree(888, is_daemon=True))
+        self.assertEqual([c.args for c in kill.call_args_list],
+                         [(888, signal.SIGTERM)])
 
 
 class TestOrphanDetection(unittest.TestCase):
@@ -318,7 +368,10 @@ class TestPortConflictReusesForeignDaemon(unittest.TestCase):
         proc = mock.Mock()
         proc.pid = 31337
         proc.poll.return_value = 1 if our_proc_exited else None
+        # The preset model cache keeps model selection from running nvidia-smi.
         with mock.patch.object(qe.shutil, "which", return_value="ollama"), \
+                mock.patch.object(qe, "_qwen_model_cache",
+                                  ("test:model", "test_local", "?", "test")), \
                 mock.patch.object(qe, "preflight_orphan_check",
                                   return_value=(True, "clean")), \
                 mock.patch.object(

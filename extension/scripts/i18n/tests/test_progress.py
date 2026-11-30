@@ -52,24 +52,46 @@ class TestProgressBar(unittest.TestCase):
 
 
 class TestPrefetchProgressCallback(unittest.TestCase):
-    def test_callback_fires_once_per_pending_string(self) -> None:
-        texts = ["one two", "three", "four five six"]
+    _TEXTS = ["one two", "three", "four five six"]
+
+    def _run_prefetch(self, workers: int) -> list[tuple[int, int, str]]:
+        """Run prefetch over ``_TEXTS`` and return every progress call."""
         calls: list[tuple[int, int, str]] = []
 
         # Stub the actual translation so nothing loads/network-calls; force Qwen
-        # primary and MT enabled so every text counts as pending.
+        # primary and MT enabled so every text counts as pending. The worker
+        # count is pinned because it selects the serial or the pooled loop, and
+        # the real value depends on the local engine configuration.
         with mock.patch.object(mt, "_primary_engine", return_value="qwen"), \
              mock.patch.object(mt, "_mt_env_enabled", return_value=True), \
+             mock.patch.object(mt, "_prefetch_workers", return_value=workers), \
              mock.patch.object(mt, "_translate_one", return_value="x"):
             mt.prefetch_machine_translations(
-                "ar", texts, cache={}, dict_table={},
+                "ar", self._TEXTS, cache={}, dict_table={},
                 progress=lambda done, total, src: calls.append((done, total, src)),
             )
+        return calls
 
-        # One call per string, monotonically increasing done, constant total.
+    def test_callback_fires_once_per_pending_string(self) -> None:
+        # Serial loop: strings finish in input order, so the exact sequence of
+        # calls (done counter, constant total, source) is part of the contract.
+        calls = self._run_prefetch(workers=1)
+
+        self.assertEqual(
+            calls, [(i + 1, 3, text) for i, text in enumerate(self._TEXTS)]
+        )
+
+    def test_parallel_callback_fires_once_per_pending_string(self) -> None:
+        # Pooled loop: progress is reported as each worker finishes
+        # (as_completed), so which source arrives first is scheduler-dependent
+        # and not promised. The counter must still rise 1..N with a constant
+        # total, and every source must be reported exactly once (sorted compare
+        # catches a missing, duplicated or foreign string).
+        calls = self._run_prefetch(workers=3)
+
         self.assertEqual([d for d, _, _ in calls], [1, 2, 3])
         self.assertTrue(all(t == 3 for _, t, _ in calls))
-        self.assertEqual([s for _, _, s in calls], texts)
+        self.assertEqual(sorted(s for _, _, s in calls), sorted(self._TEXTS))
 
     def test_no_callback_when_progress_is_none(self) -> None:
         # Backward-compatible: the parameter is optional and defaults to no-op.
