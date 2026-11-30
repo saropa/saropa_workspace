@@ -48,6 +48,16 @@ cspell:disable
 
 ---
 
+## [Unreleased]
+
+Saropa Translate, the new translation tool, joins the Saropa Suite features. [log](https://github.com/saropa/saropa_workspace/blob/vX.Y.Z/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z)
+
+### Added
+- Saropa Suite Daily Report: a Saropa Translate section (strings translated, missing and failed, and any trouble) when Saropa Translate is installed.
+- Saropa Suite recipes: when Saropa Translate is installed, a "Saropa Translate" folder offers Open the translation dashboard, Show translation findings and Check translation setup. "Boot the Saropa suite" also opens the translation dashboard.
+
+---
+
 ## [2.13.0]
 
 The Saropa Workspace panel can now show your shortcuts as colorful square tiles. [log](https://github.com/saropa/saropa_workspace/blob/v2.13.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-13-0)

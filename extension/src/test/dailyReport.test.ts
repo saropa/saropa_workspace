@@ -8,7 +8,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { __setConfig, __resetConfig } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
-import { buildDailyReport } from "../commands/dailyReport";
+import { buildDailyReport, SUITE_TOOLS } from "../commands/dailyReport";
 import { telemetry } from "../exec/telemetry";
 import { l10n } from "../i18n/l10n";
 import type { ShortcutStore } from "../model/shortcutStore";
@@ -85,4 +85,12 @@ test("an apiVersion mismatch names the tool instead of silently omitting it", ()
     text.includes(l10n("dailyReport.versionMismatch", { tool: "Saropa Lints" })),
     "the mismatch note names the tool"
   );
+});
+
+test("the daily report polls every Saropa Suite tool, including Saropa Translate", () => {
+  assert.deepEqual(
+    SUITE_TOOLS.map((t) => t.id),
+    ["saropa.saropa-log-capture", "saropa.saropa-lints", "saropa.drift-viewer", "saropa.saropa-translate"]
+  );
+  assert.equal(SUITE_TOOLS.find((t) => t.id === "saropa.saropa-translate")?.name, "Saropa Translate");
 });

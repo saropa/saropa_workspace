@@ -30,6 +30,7 @@ import type { WorkspaceFolder as VscodeFolder } from "vscode";
 const LINTS_EXT = "saropa.saropa-lints";
 const DRIFT_EXT = "saropa.drift-viewer";
 const LOG_EXT = "saropa.saropa-log-capture";
+const TRANSLATE_EXT = "saropa.saropa-translate";
 const SUITE_GROUP = "saropa-suite";
 const SUITE_LINTS = "saropa-suite-lints";
 const SUITE_DRIFT = "saropa-suite-drift";
@@ -132,6 +133,33 @@ test("detectSuiteRecipes seeds the boot macro (no subGroup) only with 2+ tools",
   assert.ok(
     results.some((r) => r.recipeId.startsWith("suite.log.") && r.subGroup === "log"),
     "log command pins should carry the log subGroup"
+  );
+});
+
+test("detectSuiteRecipes seeds Translate pins under the translate subGroup only when installed", async () => {
+  __setInstalledExtensions([]);
+  const none = await detectSuiteRecipes(asFolder(folder));
+  assert.ok(!none.some((r) => r.recipeId.startsWith("suite.translate.")), "no Translate pins without the extension");
+
+  __setInstalledExtensions([TRANSLATE_EXT]);
+  const results = await detectSuiteRecipes(asFolder(folder));
+  const translate = results.filter((r) => r.recipeId.startsWith("suite.translate."));
+  assert.deepEqual(
+    translate.map((r) => r.action?.commandId),
+    ["saropaTranslate.openDashboard", "saropaTranslate.openFindings", "saropaTranslate.checkSetup"]
+  );
+  assert.ok(translate.every((r) => r.subGroup === "translate" && r.group === "suite"));
+  assert.ok(!results.some((r) => r.recipeId === "suite.boot"), "one tool alone gets no boot macro");
+});
+
+test("the boot macro includes the translation dashboard when Translate is one of the tools", async () => {
+  __setInstalledExtensions([LINTS_EXT, TRANSLATE_EXT]);
+  const results = await detectSuiteRecipes(asFolder(folder));
+  const boot = results.find((r) => r.recipeId === "suite.boot");
+  assert.equal(boot?.action?.kind, "macro");
+  assert.ok(
+    (boot?.action?.steps ?? []).some((s) => s.kind === "command" && s.commandId === "saropaTranslate.openDashboard"),
+    "the boot macro should open the translation dashboard"
   );
 });
 

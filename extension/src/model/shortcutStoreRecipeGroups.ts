@@ -72,6 +72,7 @@ export const RECIPE_SUBGROUPS: readonly RecipeSubGroupDef[] = [
   { parentId: "saropa-suite", key: "lints", id: "saropa-suite-lints", label: "Saropa Lints", order: 1, icon: "checklist", color: "charts.blue" },
   { parentId: "saropa-suite", key: "drift", id: "saropa-suite-drift", label: "Drift Advisor", order: 2, icon: "database", color: "charts.purple" },
   { parentId: "saropa-suite", key: "log", id: "saropa-suite-log", label: "Log Capture", order: 3, icon: "output", color: "charts.orange" },
+  { parentId: "saropa-suite", key: "translate", id: "saropa-suite-translate", label: "Saropa Translate", order: 4, icon: "globe", color: "charts.green" },
 ];
 // The "Recommended" highlight group. Unlike the category groups it is NOT keyed off a
 // RecipeCategory: it is a cross-cutting featured section that surfaces a curated,

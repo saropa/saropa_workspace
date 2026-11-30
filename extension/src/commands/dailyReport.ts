@@ -27,10 +27,11 @@ export { buildDailyReport } from "./dailyReportBuild";
 // stable identifiers (never renamed once published), so hardcoding them here is
 // the contract, not a fragile guess. A tool that is not installed, not yet
 // activated, or predates the summary API simply contributes no section.
-const SUITE_TOOLS: ReadonlyArray<{ id: string; name: string }> = [
+export const SUITE_TOOLS: ReadonlyArray<{ id: string; name: string }> = [
   { id: "saropa.saropa-log-capture", name: "Saropa Log Capture" },
   { id: "saropa.saropa-lints", name: "Saropa Lints" },
   { id: "saropa.drift-viewer", name: "Saropa Drift Advisor" },
+  { id: "saropa.saropa-translate", name: "Saropa Translate" },
 ];
 
 // Structural copy of the shape each sibling returns from getDailySummary().
