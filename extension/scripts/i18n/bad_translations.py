@@ -13,7 +13,8 @@ HARD flags are unambiguous defects (safe to auto-delete). SOFT flags are heurist
 that need a human glance, so they are reported but never auto-purged.
 Measured failure classes this targets (see project_i18n_mt_engine memory): NLLB bare
 "ZZ" sentinel leaks, "⁇" for em-dash, hallucinated continuations on short labels,
-Qwen word-sense errors on domain terms (via the blocklist).
+Qwen word-sense errors on domain terms (via the blocklist). Also: leaked prompt
+text, looped words, overlong values, non-Urdu letters in Urdu, lost product names.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -28,8 +30,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # sibling imports work whether run as script or module
 
 from verify_locales import (  # noqa: E402  (path tweak above must run first)
-    BACKTICK, PH, URL, WORD, discover, flatten, placeholder_problems, suspicious,
+    BACKTICK, CODICON, PH, URL, WORD, discover, flatten, placeholder_problems, suspicious,
 )
+# The MT shield's own term list and word-boundary patterns, so the output check
+# and the shield cannot drift apart. mt_fallback's top level is stdlib only.
+from mt_fallback import _BRAND_PATTERNS, _DO_NOT_TRANSLATE  # noqa: E402
 
 EXT = HERE.parent.parent
 BLOCKLIST_PATH = HERE / "bad_translations_blocklist.json"
@@ -60,21 +65,97 @@ _BLOWUP_SLACK = 10
 _MIN_EN_LEN_FOR_BLOWUP = 3
 
 
-def _brand_terms() -> tuple[str, ...]:
-    """Do-not-translate terms, imported lazily so the CLI works without mt_fallback."""
-    try:
-        from mt_fallback import _DO_NOT_TRANSLATE
-        return tuple(_DO_NOT_TRANSLATE)
-    except Exception:  # noqa: BLE001 -- detector must degrade, never crash a run
-        return ("Saropa", "Dart", "Flutter", "VS Code", "GitHub")
+# The engine echoing its numbered "Strict Rules" into a value. UI copy does not
+# start a line with "1."; the second branch is the same leak on one line.
+_PROMPT_LIST_RE = re.compile(r"(?m)^\s*[1-4]\.\s|\b1\.\s.*\b2\.\s.*\b3\.\s", re.S)
+
+# One to three words repeated 3+ times in a row ("Linea Linea Linea").
+_LOOP_RE = re.compile(r"(?<!\w)((?:\w+[\s,]+){0,2}\w+)(?:[\s,]+\1(?!\w)){2,}", re.I)
+
+# CJK loops have no word breaks for _LOOP_RE to see: a 3+ character run twice, a
+# 2-character run three times, or one character four times. Thai is left out
+# because it legitimately doubles words.
+_CJK = "[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]"
+_CJK_LOOP_RE = re.compile(rf"({_CJK}{{3,}})\1|({_CJK}{{2}})\2\2|({_CJK})\3\3\3")
+
+# Whole-value length check for long sources. Separate from the prose blowup: a
+# leaked prompt keeps code spans and links, so stripping literals can hide it.
+_OVERLONG_MIN_EN = 40
+_OVERLONG_FACTOR = 2.5
+
+# Sindhi shares the Arabic script with Urdu, so wrong-script passes it. None of
+# these code points is in the Urdu alphabet.
+_SINDHI_ONLY_RE = re.compile(
+    "[\u067a\u067b\u067d\u067f\u0680\u0683\u0684\u0687\u068a\u068b\u068c\u068d\u068f"
+    "\u0699\u069a\u06a6\u06aa\u06b1\u06b3\u06bb\u06fd\u06fe]"
+)
+# Arabic yeh, kaf, teh marbuta and alef maksura: Urdu writes other code points.
+_ARABIC_IN_UR_RE = re.compile("[\u064a\u0643\u0629\u0649]")
+
+
+def _strip_marks(s: str) -> str:
+    """Drop combining marks so Devanagari/Bengali words stay whole for matching.
+
+    Regex word characters exclude vowel signs, which split a repeated word into
+    fragments and hid the loop. Every copy changes the same way, so a repeat
+    stays a repeat.
+    """
+    return "".join(ch for ch in s if not unicodedata.category(ch).startswith("M"))
+
+
+def _mt_echo_flags(en: str, loc: str) -> list[tuple[str, str]]:
+    """HARD flags for a leaked prompt, a looped word/clause, or an overlong value.
+
+    Prompt and loop are excused when English has the same pattern, so a source
+    that really is a numbered list or repeats a word is never purged.
+    """
+    out: list[tuple[str, str]] = []
+    if _PROMPT_LIST_RE.search(loc) and not _PROMPT_LIST_RE.search(en):
+        out.append(("hard", "prompt-leak"))
+    loop = _LOOP_RE.search(_strip_marks(loc))
+    if loop and not _LOOP_RE.search(_strip_marks(en)):
+        out.append(("hard", f"loop:{loop.group(1)[:20]}"))
+    # A run that English itself contains (a quoted native name) is not a loop.
+    cjk = _CJK_LOOP_RE.search(loc)
+    if cjk and cjk.group(0) not in en:
+        out.append(("hard", f"loop:{cjk.group(0)[:20]}"))
+    if len(en) >= _OVERLONG_MIN_EN and len(loc) > _OVERLONG_FACTOR * len(en):
+        out.append(("hard", f"overlong:{len(loc)}>{_OVERLONG_FACTOR}x{len(en)}"))
+    return out
+
+
+def _urdu_flags(en: str, loc: str) -> list[tuple[str, str]]:
+    """HARD flags for Sindhi or Arabic-only letters in an Urdu value.
+
+    Every match is examined: a letter excused because English carries it must not
+    hide a later one that English lacks.
+    """
+    out: list[tuple[str, str]] = []
+    for label, rx in (("sindhi", _SINDHI_ONLY_RE), ("arabic-letter", _ARABIC_IN_UR_RE)):
+        ch = next((c for c in rx.findall(loc) if c not in en), None)
+        if ch:
+            out.append(("hard", f"{label}:U+{ord(ch):04X}"))
+    return out
+
+
+def _product_name_flags(en: str, loc: str) -> list[tuple[str, str]]:
+    """HARD flag for each do-not-translate name in *en* that *loc* lost.
+
+    English is matched on word boundaries (what the shield masks); the value by
+    substring, because inflecting languages attach suffixes to a kept name.
+    """
+    return [("hard", f"product-name:{term}") for term in _DO_NOT_TRANSLATE
+            if _BRAND_PATTERNS[term].search(en) and term not in loc]
 
 
 def _strip_literals(s: str) -> str:
-    """Remove placeholders, code spans, URLs and brand names so only prose remains."""
+    """Remove placeholders, code spans, URLs, icons and brand names; keep prose."""
     s = BACKTICK.sub(" ", s)
     s = URL.sub(" ", s)
     s = PH.sub(" ", s)
-    for term in _brand_terms():
+    # Icon names are syntax, not words that prove or disprove translation.
+    s = CODICON.sub(" ", s)
+    for term in _DO_NOT_TRANSLATE:
         s = s.replace(term, " ")
     return s
 
@@ -83,7 +164,10 @@ def load_blocklist(path: Path = BLOCKLIST_PATH) -> list[dict]:
     """Known-wrong renderings: {locale, en_regex, bad_regex}. Missing file = empty."""
     if not path.is_file():
         return []
-    return json.loads(path.read_text(encoding="utf-8")).get("entries", [])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    # The committed empty blocklist is a bare list; calling .get on it crashed
+    # every CLI mode and the generator's auto-prune. Both shapes are accepted.
+    return data if isinstance(data, list) else data.get("entries", [])
 
 
 def detect(en: str, loc: str, locale: str, blocklist: list[dict]) -> list[tuple[str, str]]:
@@ -124,6 +208,12 @@ def detect(en: str, loc: str, locale: str, blocklist: list[dict]) -> list[tuple[
     n_loc = len(_strip_literals(loc).strip())
     if n_en >= _MIN_EN_LEN_FOR_BLOWUP and n_loc > _BLOWUP_FACTOR * n_en + _BLOWUP_SLACK:
         out.append(("hard", f"blowup:{n_loc}>{_BLOWUP_FACTOR}x{n_en}"))
+
+    out.extend(_mt_echo_flags(en, loc))
+    # Only Urdu: Arabic and Persian legitimately use some of these letters.
+    if locale == "ur":
+        out.extend(_urdu_flags(en, loc))
+    out.extend(_product_name_flags(en, loc))
 
     # Known-wrong renderings of domain terms (data-driven; add entries as found).
     for entry in blocklist:
@@ -192,7 +282,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="exit 1 if any HARD flag ships")
     ap.add_argument("--purge", action="store_true",
                     help="delete HARD-flagged entries from the MT cache (next generate refills)")
-    ap.add_argument("--out", default=r"D:\tmp\bad_translations.json", help="candidates JSON")
+    # No literal default path: the old one was a single machine's drive. Unset
+    # means a stamped file under <ext>/reports/; an empty string writes nothing.
+    ap.add_argument("--out", default=None,
+                    help="candidates JSON (default: <ext>/reports/<day>/<stamp>_bad_translations.json)")
     ap.add_argument("--ext", default=str(EXT))
     args = ap.parse_args(argv)
 
@@ -208,8 +301,14 @@ def main(argv: list[str] | None = None) -> int:
     total_hard = sum(hard.values())
     print(f"TOTAL hard={total_hard} soft={sum(soft.values())}")
 
-    if args.out and not args.check:
-        out = Path(args.out)
+    if args.out != "" and not args.check:
+        if args.out:
+            out = Path(args.out)
+        else:
+            # Lazy: generate_locales imports this module, and the helper is only
+            # needed when a candidates file is actually written.
+            from generate_locales import timestamped_report_path
+            out = timestamped_report_path(Path(args.ext), "bad_translations.json")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"candidates -> {out}")
@@ -221,6 +320,11 @@ def main(argv: list[str] | None = None) -> int:
         from mt_fallback import (
             _CACHE_PATH, load_mt_cache, load_provenance, save_mt_cache, save_provenance,
         )
+        # Load BEFORE backing up. The backup used to be copied first, so a damaged
+        # cache replaced the only good backup and then failed to load. A
+        # CacheLoadError from either load now aborts with the backup untouched.
+        cache = load_mt_cache()
+        load_provenance()
         # Cache is gitignored, so a deletion is otherwise unrecoverable. Keep a
         # timestamp-free single backup beside it; a wrong purge can be undone by
         # copying it back.
@@ -228,8 +332,6 @@ def main(argv: list[str] | None = None) -> int:
             backup = _CACHE_PATH.with_suffix(".json.bak")
             shutil.copyfile(_CACHE_PATH, backup)
             print(f"cache backup -> {backup}")
-        cache = load_mt_cache()
-        load_provenance()
         removed = 0
         for locale, items in found.items():
             # Only English sources that carry a HARD flag are candidates; the prune

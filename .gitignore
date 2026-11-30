@@ -5,6 +5,10 @@ dist/
 .vscode-test/
 __pycache__/
 
+# Local cache written by the translation tooling on its first run. It is
+# per-machine data that can grow large, so it must never be committed.
+extension/scripts/i18n/.cache/
+
 # Transient release-notes file written by scripts/publish.py.
 .release-notes-*.md
 

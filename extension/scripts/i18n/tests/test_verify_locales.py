@@ -1,8 +1,11 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import verify_locales as v  # noqa: E402
@@ -35,6 +38,32 @@ class VerifyTests(unittest.TestCase):
     def test_placeholder_ok(self):
         r = self.audit({"a": "Hi {name} `c`"}, {"a": "Hola `c` {name}"})
         self.assertEqual(r["placeholder"], [])
+
+    def test_codicon_must_be_preserved(self):
+        r = self.audit({"a": "$(check) Done", "b": "$(sync~spin) Busy"},
+                       {"a": "$(marca) Hecho", "b": "$(sync~spin) Ocupado"})
+        self.assertEqual([x["key"] for x in r["placeholder"]], ["a"])
+        self.assertIn("codicons", r["placeholder"][0]["detail"])
+
+    def test_expected_locales_empty_today(self):
+        self.assertEqual(v.EXPECTED_LOCALES, ())
+
+    def test_expected_locale_without_catalog_fails_by_name(self):
+        with tempfile.TemporaryDirectory() as t:
+            ext = Path(t)
+            (ext / "src/i18n/locales").mkdir(parents=True)
+            (ext / "src/i18n/locales/en.json").write_text(json.dumps({"a": "Hello world"}))
+            # Empty English manifest: it adds no missing keys, so only the
+            # named-catalog check can report the manifest family.
+            (ext / "package.nls.json").write_text(json.dumps({}))
+            # No locales expected: an English-only extension passes.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(v.main(["--ext", t]), 0)
+            out = io.StringIO()
+            with mock.patch.object(v, "EXPECTED_LOCALES", ("de",)), contextlib.redirect_stdout(out):
+                self.assertEqual(v.main(["--ext", t]), 1)
+            self.assertIn("expected locale 'de' has no runtime catalog", out.getvalue())
+            self.assertIn("expected locale 'de' has no manifest catalog", out.getvalue())
 
     def test_identical_rules(self):
         en = {"a": "Open the file", "b": "OK", "c": "`dart` {x}", "d": "Dart", "brand": {"n": "Some Words"}}

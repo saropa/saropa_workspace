@@ -142,6 +142,25 @@ class RunPublishExistingResultTest(unittest.TestCase):
         self.addCleanup(_utils.set_headless, False)
         self.addCleanup(_utils.set_on_failure, "abort")
         self.addCleanup(_utils.set_quiet, False)
+        # Stubbed so these tests do not depend on the state of the real locale files.
+        gate = patch("modules._workflow.run_translation_check", return_value=0)
+        self.translation_check = gate.start()
+        self.addCleanup(gate.stop)
+
+    @patch("modules._workflow.publish_marketplaces")
+    @patch("modules._workflow.newest_vsix")
+    def test_translation_failure_blocks_publish_even_under_ignore(self, mock_vsix, mock_pub) -> None:
+        # publish-existing must verify locales, and --on-failure=ignore must not
+        # carry a failed verification through to the stores.
+        mock_vsix.return_value = Path("saropa-workspace-1.8.0.vsix")
+        self.translation_check.return_value = 1
+        _utils.set_on_failure("ignore")
+
+        code = _run_publish_existing()
+
+        self.assertEqual(code, 3)
+        mock_pub.assert_not_called()
+        self.assertFalse(get_last_run_result()["ok"])
 
     @patch("modules._workflow.verify_store_publication")
     @patch("modules._workflow.publish_marketplaces", return_value=0)

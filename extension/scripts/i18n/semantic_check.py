@@ -26,8 +26,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # sibling imports work as script or module
 
 from verify_locales import discover, flatten  # noqa: E402  (path tweak first)
+# qwen_engine owns the one endpoint resolver (OLLAMA_HOST, Ollama's defaults);
+# this file used to hold a second hard-coded copy of the URL that ignored it.
+# Importing it starts nothing: its daemon and atexit hooks run only on use.
+from qwen_engine import ollama_base_url  # noqa: E402
 
-OLLAMA_URL = "http://localhost:11434/api/embed"
 DEFAULT_MODEL = "bge-m3"
 BATCH = 32  # strings per request; keeps each HTTP body small on an 8 GB GPU
 
@@ -47,9 +50,11 @@ def embed(texts: list[str], model: str) -> list[list[float]]:
     (server down, model missing) -- a silent empty result would read as 'no
     suspicious translations' (the parser-silent-empty trap)."""
     vectors: list[list[float]] = []
+    # Resolved per call so OLLAMA_HOST set after import is still honored.
+    url = f"{ollama_base_url()}/api/embed"
     for i in range(0, len(texts), BATCH):
         body = json.dumps({"model": model, "input": texts[i:i + BATCH]}).encode()
-        req = urllib.request.Request(OLLAMA_URL, body, {"Content-Type": "application/json"})
+        req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=120) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         got = data.get("embeddings")

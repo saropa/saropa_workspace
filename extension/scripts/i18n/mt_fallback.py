@@ -46,12 +46,51 @@ _SHIELD_CLOSE = "ZZ"
 # inside a longer one — "Saropa Workspace" must be masked as a unit before bare
 # "Saropa" can grab the "Saropa" inside it.
 # Extend as mistranslations are found (code identifiers, CLI names, etc.).
+# Matching is case-sensitive with letter boundaries (see _BRAND_PATTERNS), so
+# "Git" never matches inside "GitHub" and lowercase prose words stay translatable.
+# Deliberately absent: "Windows" (the catalog also uses it for GUI windows, e.g.
+# the "Windows" icon group), and screen-title nouns after "Saropa" ("Dashboard",
+# "Release Board"): bare "Saropa" is shielded and the feature noun translates.
 _DO_NOT_TRANSLATE = (
-    # Longest / most specific first.
+    # Saropa products. Each full name precedes bare "Saropa", and "Saropa Drift
+    # Advisor" / "Saropa Log Capture" precede their unprefixed short forms.
     "Saropa Workspace",
-    "VS Code",
-    "GitHub",
+    "Saropa Lints",
+    "Saropa Drift Advisor",
+    "Saropa Log Capture",
+    "Saropa Chat Explorer",
+    "Saropa Suite",
+    "Saropa HubGrid",
     "Saropa",
+    "Drift Advisor",
+    "Log Capture",
+    # The Saropa Lints score name, kept identical to the sibling extension's UI.
+    "Code Health",
+    # Third-party products, platforms and services. "Claude Code" precedes
+    # "Claude" so the product name is masked as one unit.
+    "VS Code",
+    "Open VSX",
+    "GitHub",
+    "Git",
+    "Claude Code",
+    "Claude",
+    "claude.ai",
+    "Flutter",
+    "Dart",
+    "Android",
+    "iOS",
+    "macOS",
+    "Linux",
+    "Gradle",
+    "Firebase",
+    "Python",
+    # File formats and tool / file identifiers that have one spelling everywhere.
+    "pubspec.yaml",
+    "Markdown",
+    "JSON",
+    "YAML",
+    "HTML",
+    "npm",
 )
 # Detects leftover sentinel residue from this or any past shield scheme so cached
 # values poisoned by the old noncharacter/PUA shields get re-fetched: ASCII core
@@ -115,14 +154,55 @@ def _mt_env_enabled() -> bool:
     }
 
 
-def load_mt_cache() -> dict[str, str]:
-    if not _CACHE_PATH.is_file():
+class CacheLoadError(RuntimeError):
+    """An existing cache or provenance file could not be read as a JSON object.
+
+    Raised instead of returning an empty dict. The loads used to treat "file not
+    read" the same as "no file yet", return empty, and let the next save replace
+    the file on disk with that empty dict -- destroying every cached translation,
+    or the provenance records that protect ``manual`` values.
+    """
+
+
+# Data files whose load failed in this process. A save to any of them is refused
+# even if a caller catches CacheLoadError and carries on, so a swallowed error
+# can never turn into an overwrite of the file that could not be read.
+_failed_loads: set[Path] = set()
+
+
+def _load_json_object(path: Path) -> dict:
+    """Read *path* as a JSON object. Only a missing file counts as empty.
+
+    A read error, invalid UTF-8, invalid JSON, or a non-object value raises
+    CacheLoadError naming the file; the file itself is never touched.
+    """
+    if not path.exists():
+        # First run: genuinely nothing cached yet, so an empty start is correct.
         return {}
     try:
-        raw = json.loads(_CACHE_PATH.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
-    except (json.JSONDecodeError, OSError):
-        return {}
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _failed_loads.add(path)
+        raise CacheLoadError(
+            f"{path} exists but could not be read ({exc}). It was left untouched; "
+            "fix or restore it before running again."
+        ) from exc
+    if not isinstance(raw, dict):
+        # Valid JSON of the wrong shape is as unusable as invalid JSON and used to
+        # be dropped the same silent way.
+        _failed_loads.add(path)
+        raise CacheLoadError(
+            f"{path} holds JSON of type {type(raw).__name__}, not an object. "
+            "It was left untouched; fix or restore it before running again."
+        )
+    # A later successful load (after the operator fixed the file) lifts the block.
+    _failed_loads.discard(path)
+    return raw
+
+
+def load_mt_cache() -> dict[str, str]:
+    """Load the translation cache. Missing file = empty; unreadable = CacheLoadError."""
+    return _load_json_object(_CACHE_PATH)
 
 
 def _stream_dict_to_json(target: Path, data: dict[str, str]) -> None:
@@ -130,13 +210,22 @@ def _stream_dict_to_json(target: Path, data: dict[str, str]) -> None:
 
     Avoids the MemoryError that ``json.dumps(entire_dict)`` hits on large
     caches (100k+ entries with full Unicode translations). Each
-    ``json.dumps`` call serialises a single short string, so peak memory
+    ``json.dumps`` call serializes a single short string, so peak memory
     stays O(1) regardless of dict size.
 
     Uses write-to-temp + ``os.replace`` so a crash mid-write never
     corrupts the existing cache file — the old file stays intact until
     the new one is fully flushed and closed.
+
+    Refuses a target whose load failed in this process: every save path (the
+    public savers and the parallel checkpoint) ends here, so this one check
+    covers them all.
     """
+    if target in _failed_loads:
+        raise CacheLoadError(
+            f"Refusing to save {target}: it could not be loaded in this run, so "
+            "writing it now would replace its contents. It was left untouched."
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     # Write to a temp file in the same directory so os.replace is atomic
     # (same-filesystem rename).
@@ -197,15 +286,14 @@ _CHECKPOINT_EVERY = 25
 
 
 def load_provenance() -> None:
-    """Load the provenance sidecar into the module dict. Call once per run."""
+    """Load the provenance sidecar into the module dict. Call once per run.
+
+    Missing file = empty. An unreadable file raises CacheLoadError BEFORE the
+    module dict is cleared, so in-memory records are not lost to a bad file.
+    """
+    raw = _load_json_object(_PROVENANCE_PATH)
     _provenance.clear()
-    if _PROVENANCE_PATH.is_file():
-        try:
-            raw = json.loads(_PROVENANCE_PATH.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                _provenance.update({str(k): str(v) for k, v in raw.items()})
-        except (json.JSONDecodeError, OSError):
-            pass
+    _provenance.update({str(k): str(v) for k, v in raw.items()})
 
 
 def save_provenance() -> None:

@@ -1,1 +1,38 @@
-{}
+{
+  "_comment": "Read by verify_locales.py. 'values': whole English values (case-insensitive) allowed to stay identical in every locale. 'words': brand, product and format tokens that are not English prose, ignored when deciding whether an identical value still holds untranslated words; ordinary English words never go here, since that would hide untranslated sentences. 'keys': key patterns exempt from the identical check. 'reviewed_ok': per-locale keys a reviewer confirmed; filled only after review of translated catalogs.",
+  "values": [
+    "Saropa Workspace",
+    "Saropa HubGrid",
+    "Flutter",
+    "Markdown",
+    "JSON",
+    "PID"
+  ],
+  "words": [
+    "Saropa",
+    "HubGrid",
+    "GitHub",
+    "Git",
+    "VSX",
+    "Claude",
+    "Flutter",
+    "Dart",
+    "Android",
+    "iOS",
+    "macOS",
+    "Linux",
+    "Gradle",
+    "Firebase",
+    "Python",
+    "pubspec",
+    "yaml",
+    "Markdown",
+    "JSON",
+    "HTML",
+    "npm",
+    "adb",
+    "scrcpy"
+  ],
+  "keys": [],
+  "reviewed_ok": {}
+}

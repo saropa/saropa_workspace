@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Show per-locale translation coverage (terminal table + README block).
+"""Show per-locale translation coverage (terminal table, optional README block).
 
 Reads ``extension/src/i18n/locale_coverage.json`` (written by generate_locales.py
-from the same LocaleStats the audit/translate run measures), so the numbers here
-cannot drift from the language-picker badges.
+from the same LocaleStats the audit/translate run measures), so the table reflects
+the measured numbers rather than a hand-maintained copy.
 
   python coverage_report.py            -> print the table (safe to run mid-translation)
   python coverage_report.py --readme   -> also rewrite the marked block in README.md
 
-generate_locales.py calls update_readme() at the end of every coverage write, so the
-README stays current without a manual step. Stdlib only; no MT engine, no network.
+The README has no i18n-coverage markers, so --readme reports that nothing changed.
+generate_locales.py also calls update_readme() after each coverage write; with no
+markers it is a no-op. Stdlib only; no MT engine, no network.
 """
 from __future__ import annotations
 

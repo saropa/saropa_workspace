@@ -4,8 +4,9 @@ Read-only pre-publish audit: the gate a full publish must pass.
 
 Checks the version/changelog agreement, the absence of empty changelog stubs,
 the Overview intro, pinned [log] link and saropa.com link on the cut version,
-the saropa.com links of older entries (warning only), and i18n key coverage
-for both catalogs (manifest %key% and runtime l10n('key')).
+the saropa.com links of older entries (warning only), i18n key coverage for
+both catalogs (manifest %key% and runtime l10n('key')), and the translated
+locale files (through the extension's own locale verifier).
 
 Returns a count of BLOCKING failures (0 = clean). Code-quality metrics (file
 length, comment coverage, test coverage) live in _quality.py and are gated
@@ -19,8 +20,10 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 
 from modules._utils import (
+    EXTENSION_DIR,
     PACKAGE_JSON,
     PACKAGE_NLS,
     ROOT_CHANGELOG,
@@ -32,6 +35,7 @@ from modules._utils import (
     error,
     header,
     info,
+    run,
     success,
     warn,
 )
@@ -112,11 +116,44 @@ def _defined_l10n_keys() -> set[str]:
     return set(json.loads(RUNTIME_LOCALE.read_text(encoding="utf-8")).keys())
 
 
-def run_audit(mode: str) -> int:
+# The one definition of what a valid set of locale files is. Run as a child
+# process so the publish gate and a hand run of the script cannot disagree.
+_VERIFY_LOCALES = EXTENSION_DIR / "scripts" / "i18n" / "verify_locales.py"
+
+
+def run_translation_check() -> int:
+    """Verify the translated locale files. Returns 0 when clean, 1 otherwise.
+
+    Fails closed: a verifier that is missing, crashes or times out exits
+    non-zero, which counts as a failed check rather than a skipped one.
+    Read-only: the verifier never translates, and writes only with --json.
+    """
+    # -X utf8 keeps non-ASCII report text intact through a piped Windows stdout.
+    result = run(
+        [sys.executable, "-X", "utf8", str(_VERIFY_LOCALES)],
+        EXTENSION_DIR,
+        capture=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        success("Translated locale files verified.")
+        return 0
+    error(f"Locale verification failed (exit {result.returncode}).")
+    # Printed even under --quiet: without the report the failure is unfixable.
+    for line in f"{result.stdout or ''}\n{result.stderr or ''}".splitlines():
+        if line.strip():
+            print(f"      {line}")
+    return 1
+
+
+def run_audit(mode: str, *, check_translations: bool = True) -> int:
     """Run read-only pre-publish checks. Returns the number of blocking failures.
 
     For non-full modes the version/changelog match is informational rather than
     blocking, so verification builds aren't forced to cut a release first.
+
+    *check_translations* is False only for a caller that has already run
+    run_translation_check() as its own non-ignorable step.
     """
     header("AUDIT")
     failures = 0
@@ -209,6 +246,10 @@ def run_audit(mode: str) -> int:
         failures += 1
     else:
         success("No banned informal terminology found.")
+
+    # 7) Translated locale files. Counted here so audit-only mode exits non-zero.
+    if check_translations:
+        failures += run_translation_check()
 
     print()
     if failures:

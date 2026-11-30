@@ -150,7 +150,10 @@ _NLLB_LANG_MAP: dict[str, str] = {
     "ja": "jpn_Jpan",    # Japanese
     "ko": "kor_Hang",    # Korean
     "pl": "pol_Latn",    # Polish
-    "pt": "por_Latn",    # Portuguese
+    # Brazilian Portuguese is the shipped variant (VS Code's pt-br). FLORES-200 has
+    # a single Portuguese code with no regional split, so NLLB cannot be asked for
+    # the Brazilian variant; only the Qwen prompt names it.
+    "pt": "por_Latn",    # Portuguese (target variant: Brazilian)
     "ru": "rus_Cyrl",    # Russian
     "sw": "swh_Latn",    # Swahili
     "th": "tha_Thai",    # Thai
@@ -158,7 +161,7 @@ _NLLB_LANG_MAP: dict[str, str] = {
     "uk": "ukr_Cyrl",    # Ukrainian
     "ur": "urd_Arab",    # Urdu
     "vi": "vie_Latn",    # Vietnamese
-    "zh": "zho_Hans",    # Chinese (Simplified)
+    "zh": "zho_Hans",    # Chinese (Simplified; target region: Mainland, VS Code's zh-cn)
     # --- Additional FLORES-200 languages (alphabetical by BCP-47) ---
     "af": "afr_Latn", "am": "amh_Ethi", "as": "asm_Beng", "ay": "ayr_Latn",
     "az": "azj_Latn", "be": "bel_Cyrl", "bg": "bul_Cyrl", "bm": "bam_Latn",
@@ -661,7 +664,7 @@ def _translate_batch_with_deadline(
     ctranslate2 has no timeout / cancel API; a rare degenerate input can run
     the beam search for minutes. The daemon-thread + join-with-deadline pattern
     lets a single bad string fall back to Google instead of wedging the run.
-    The abandoned worker keeps running (it cannot be cancelled) but the
+    The abandoned worker keeps running (it cannot be canceled) but the
     input-length gate below keeps such long calls rare, so — unlike the
     contacts ARB runner — no cross-locale orphan-drain machinery is needed at
     this scale. Returns the result list, or None on timeout. Re-raises any

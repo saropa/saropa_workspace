@@ -20,16 +20,19 @@ Run:  python scripts/tests/test_workflow.py
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from modules import _utils  # noqa: E402
-from modules._workflow import _attempt  # noqa: E402
+from modules._audit import run_audit, run_translation_check  # noqa: E402
+from modules._workflow import _attempt, run_mode  # noqa: E402
 
 
 class HeadlessRetryTest(unittest.TestCase):
@@ -96,6 +99,54 @@ class AllowIgnoreTest(unittest.TestCase):
         code, aborted = _attempt("Git sync", lambda: 7, allow_ignore=False)
         self.assertTrue(aborted)
         self.assertEqual(code, 7)
+
+
+class TranslationCheckTest(unittest.TestCase):
+    """The verifier's exit code decides the check; the child is always stubbed."""
+
+    def _check(self, returncode: int) -> int:
+        done = subprocess.CompletedProcess([], returncode, "report line", "")
+        with patch("modules._audit.run", return_value=done) as mock_run, patch("builtins.print"):
+            code = run_translation_check()
+        self.assertTrue(mock_run.call_args.args[0][-1].endswith("verify_locales.py"))
+        return code
+
+    def test_clean_verifier_passes(self) -> None:
+        self.assertEqual(self._check(0), 0)
+
+    def test_any_nonzero_exit_fails(self) -> None:
+        # Covers both found problems (1) and a verifier that could not run (2).
+        self.assertEqual(self._check(1), 1)
+        self.assertEqual(self._check(2), 1)
+
+    def test_audit_counts_a_translation_failure(self) -> None:
+        # Compared against a passing run so unrelated audit findings cancel out.
+        with patch("builtins.print"):
+            with patch("modules._audit.run_translation_check", return_value=0):
+                baseline = run_audit("audit")
+            with patch("modules._audit.run_translation_check", return_value=1):
+                self.assertEqual(run_audit("audit"), baseline + 1)
+
+
+class FullPublishTranslationGateTest(unittest.TestCase):
+    """A full publish stops at a failed translation check, whatever the policy."""
+
+    def setUp(self) -> None:
+        _utils.set_headless(True)
+        _utils.set_on_failure("ignore")
+        self.addCleanup(_utils.set_headless, False)
+        self.addCleanup(_utils.set_on_failure, "abort")
+
+    # sync_with_remote is stubbed so no git command can run from this test.
+    @patch("builtins.print")
+    @patch("modules._workflow.publish_marketplaces")
+    @patch("modules._workflow.run_audit")
+    @patch("modules._workflow.run_translation_check", return_value=1)
+    @patch("modules._workflow.sync_with_remote", return_value=0)
+    def test_failure_cannot_be_ignored(self, _sync, _check, mock_audit, mock_publish, _print) -> None:
+        self.assertEqual(run_mode("full"), 3)
+        mock_audit.assert_not_called()
+        mock_publish.assert_not_called()
 
 
 if __name__ == "__main__":

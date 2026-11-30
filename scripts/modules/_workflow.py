@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 
-from modules._audit import run_audit
+from modules._audit import run_audit, run_translation_check
 from modules._build import build, newest_vsix, package_vsix, run_unit_tests, type_check
 from modules._ci import ci_fallback, prompt_local_install
 from modules._git_ops import (
@@ -261,8 +261,21 @@ def _resolve_version_interactive(timer: StepTimer) -> str | None:
         return None
 
 
+def _translation_gate(timer: StepTimer) -> tuple[int, bool]:
+    """Run the locale verification as a publish gate; same shape as _attempt().
+
+    Its own step, apart from the Audit step, because the audit's failures may be
+    ignored by the operator and a translation failure may not.
+    """
+    return _attempt("Translation check", run_translation_check, timer=timer, allow_ignore=False)
+
+
 def _run_publish_existing() -> int:
-    """Publish an already-packaged .vsix without rebuilding."""
+    """Publish an already-packaged .vsix without rebuilding.
+
+    The locale verification still runs, so this path cannot be used to skip it.
+    It reads the working tree, not the contents of the .vsix.
+    """
     timer = StepTimer()
     exit_code = 0
     version: str | None = None
@@ -276,6 +289,10 @@ def _run_publish_existing() -> int:
         # Extract version from the .vsix filename for JSON result metadata.
         if version_match:
             version = version_match.group(1)
+        _, aborted = _translation_gate(timer)
+        if aborted:
+            exit_code = fail("Translation check failed; fix the locale files before publishing.", 3)
+            return exit_code
         code, aborted = _attempt("Publish", publish_marketplaces, timer=timer)
         if aborted:
             exit_code = code
@@ -348,7 +365,12 @@ def run_mode(mode: str, rebase_debounce_seconds: int = DEFAULT_REBASE_DEBOUNCE_S
             if aborted:
                 exit_code = fail("Remote sync aborted; resolve the rebase before a full publish.", 7)
                 return exit_code
-            _, aborted = _attempt("Audit", lambda: run_audit(mode))
+            _, aborted = _translation_gate(timer)
+            if aborted:
+                exit_code = fail("Translation check failed; fix the locale files before a full publish.", 3)
+                return exit_code
+            # Translations are excluded here: the gate above already ran them.
+            _, aborted = _attempt("Audit", lambda: run_audit(mode, check_translations=False))
             if aborted:
                 exit_code = fail("Audit aborted; fix the issues above before a full publish.", 3)
                 return exit_code

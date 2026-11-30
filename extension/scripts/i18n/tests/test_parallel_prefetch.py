@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -17,8 +19,38 @@ def _fake_qwen(locale: str, text: str) -> str:
     return f"T[{text}]"
 
 
-class TestParallelPrefetch(unittest.TestCase):
+class _IsolatedCacheTest(unittest.TestCase):
+    """Points every cache path and the provenance dict at throwaway state.
+
+    Mocking save_mt_cache / save_provenance is not enough: the parallel
+    checkpoint calls _stream_dict_to_json(_PROVENANCE_PATH, ...) directly, so
+    without this the 40- and 200-string cases wrote dummy keys over the real
+    .cache/mt_provenance.json (the saropa_lints copy of this test did exactly
+    that). Redirecting the paths covers every writer, including ones added later.
+    """
+
     def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        # Registered first so it runs last, after the patches below are undone.
+        self.addCleanup(tmp.cleanup)
+        cache_dir = Path(tmp.name)
+        for name, value in (
+            ("_CACHE_DIR", cache_dir),
+            ("_CACHE_PATH", cache_dir / "mt_strings.json"),
+            ("_PROVENANCE_PATH", cache_dir / "mt_provenance.json"),
+            # A fresh dict so dummy keys never reach the shared module state,
+            # where a later save in the same process would persist them.
+            ("_provenance", {}),
+        ):
+            patcher = mock.patch.object(m, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class TestParallelPrefetch(_IsolatedCacheTest):
+    def setUp(self) -> None:
+        # Isolation first, so no case can run against the real cache paths.
+        super().setUp()
         m.reset_engine_stats()
 
     def _run(self, texts, workers):
@@ -59,13 +91,23 @@ class TestParallelPrefetch(unittest.TestCase):
         self.assertEqual(calls, [1, 2])
 
 
-class TestCheckpointDuringWrites(unittest.TestCase):
+class TestCheckpointDuringWrites(_IsolatedCacheTest):
     def test_checkpoint_uses_snapshot_not_live_dict(self) -> None:
         # Regression: save_mt_cache iterated the live cache while workers added
         # keys, raising RuntimeError. The saver must receive a copy.
         seen: list[object] = []
         cache: dict[str, str] = {}
-        with mock.patch.object(m, "_mt_env_enabled", return_value=True),              mock.patch.object(m, "_primary_engine", return_value="qwen"),              mock.patch.object(m, "_qwen_fetch", side_effect=_fake_qwen),              mock.patch.object(m, "_cache_value_is_clean", return_value=True),              mock.patch.object(m, "cache_lookup_any", return_value=(None, None)),              mock.patch.object(m, "_CHECKPOINT_EVERY", 5),              mock.patch.object(m, "save_mt_cache", side_effect=seen.append),              mock.patch.object(m, "_stream_dict_to_json"),              mock.patch.object(m, "_prefetch_workers", return_value=4):
+        # One `with` per line via backslash continuations: the previous version
+        # had them joined onto a single line, which hid which patches applied.
+        with mock.patch.object(m, "_mt_env_enabled", return_value=True), \
+             mock.patch.object(m, "_primary_engine", return_value="qwen"), \
+             mock.patch.object(m, "_qwen_fetch", side_effect=_fake_qwen), \
+             mock.patch.object(m, "_cache_value_is_clean", return_value=True), \
+             mock.patch.object(m, "cache_lookup_any", return_value=(None, None)), \
+             mock.patch.object(m, "_CHECKPOINT_EVERY", 5), \
+             mock.patch.object(m, "save_mt_cache", side_effect=seen.append), \
+             mock.patch.object(m, "_stream_dict_to_json"), \
+             mock.patch.object(m, "_prefetch_workers", return_value=4):
             m.prefetch_machine_translations(
                 "bn", [f"w{i}" for i in range(30)], cache=cache, dict_table={}
             )

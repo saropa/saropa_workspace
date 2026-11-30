@@ -188,5 +188,140 @@ class TestShouldSkip(unittest.TestCase):
             self.assertFalse(mt.should_skip_machine_translate(s), s)
 
 
+class TestExpandedBrandShield(unittest.TestCase):
+    """The shield list now carries this extension's real product and tool names."""
+
+    def test_sibling_product_names_masked_as_units(self) -> None:
+        # Full names must win over bare "Saropa" and over their short forms, so
+        # no translatable half ("Advisor", "Capture", "Suite") reaches MT.
+        src = "Install Saropa Log Capture, Saropa Lints, or Saropa Drift Advisor in Saropa Suite"
+        masked, holders = mt.shield_placeholders(src)
+        for word in ("Saropa", "Lints", "Capture", "Advisor", "Suite"):
+            self.assertNotIn(word, masked)
+        self.assertIn("Saropa Drift Advisor", holders)
+        self.assertEqual(mt.unshield_placeholders(masked, holders), src)
+
+    def test_git_does_not_match_inside_github(self) -> None:
+        # Letter-boundary matching: "GitHub" is one term, never "Git" + "Hub".
+        masked, holders = mt.shield_placeholders("Open on GitHub after a Git push")
+        self.assertEqual(holders, ["GitHub", "Git"])
+
+    def test_windows_stays_translatable(self) -> None:
+        # "Windows" is also the catalog's word for GUI windows, so it is not shielded.
+        masked, holders = mt.shield_placeholders("Windows")
+        self.assertEqual((masked, holders), ("Windows", []))
+
+    def test_pure_format_name_is_skipped(self) -> None:
+        for s in ("JSON", "Markdown", "Saropa HubGrid"):
+            self.assertTrue(mt.should_skip_machine_translate(s), s)
+
+
+class _TempCacheFiles(unittest.TestCase):
+    """Redirects both data files into a temp dir so no case touches the real cache."""
+
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        tmp = tempfile.TemporaryDirectory()
+        # Registered first so it runs last, after the patches are undone.
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.cache_path = self.dir / "mt_strings.json"
+        self.prov_path = self.dir / "mt_provenance.json"
+        for name, value in (
+            ("_CACHE_DIR", self.dir),
+            ("_CACHE_PATH", self.cache_path),
+            ("_PROVENANCE_PATH", self.prov_path),
+            ("_provenance", {}),
+            # A fresh set so a refusal recorded here never leaks into other tests.
+            ("_failed_loads", set()),
+        ):
+            patcher = mock.patch.object(mt, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class TestCacheLoadErrors(_TempCacheFiles):
+    """A damaged data file aborts the load and is never overwritten."""
+
+    def test_missing_cache_loads_empty(self) -> None:
+        self.assertEqual(mt.load_mt_cache(), {})
+
+    def test_missing_provenance_loads_empty(self) -> None:
+        mt.load_provenance()
+        self.assertEqual(mt._provenance, {})
+
+    def test_valid_cache_loads(self) -> None:
+        self.cache_path.write_text('{"de:x": "y"}', encoding="utf-8")
+        self.assertEqual(mt.load_mt_cache(), {"de:x": "y"})
+
+    def _assert_load_refused(self, path, content: bytes, loader) -> None:
+        path.write_bytes(content)
+        with self.assertRaises(mt.CacheLoadError) as ctx:
+            loader()
+        # The message names the file so the operator knows what to fix.
+        self.assertIn(str(path), str(ctx.exception))
+        self.assertEqual(path.read_bytes(), content)
+
+    def test_bad_json_cache_raises_and_file_untouched(self) -> None:
+        self._assert_load_refused(self.cache_path, b'{"de:x": ', mt.load_mt_cache)
+
+    def test_non_object_cache_raises(self) -> None:
+        self._assert_load_refused(self.cache_path, b'["a", "b"]', mt.load_mt_cache)
+
+    def test_invalid_utf8_cache_raises(self) -> None:
+        self._assert_load_refused(self.cache_path, b'{"a": "\xff"}', mt.load_mt_cache)
+
+    def test_unreadable_cache_raises(self) -> None:
+        # A directory at the file's path makes read_text fail with an OSError.
+        self.cache_path.mkdir()
+        with self.assertRaises(mt.CacheLoadError):
+            mt.load_mt_cache()
+
+    def test_bad_provenance_raises_and_keeps_memory(self) -> None:
+        mt._provenance["k"] = "manual"
+        self._assert_load_refused(self.prov_path, b"not json", mt.load_provenance)
+        # Cleared only after a good read, so in-memory records survive.
+        self.assertEqual(mt._provenance, {"k": "manual"})
+
+    def test_save_refused_after_swallowed_load_error(self) -> None:
+        # A caller that catches the error and saves anyway must not destroy the file.
+        damaged = b'{"de:x": '
+        self.cache_path.write_bytes(damaged)
+        self.prov_path.write_bytes(damaged)
+        with self.assertRaises(mt.CacheLoadError):
+            mt.load_mt_cache()
+        with self.assertRaises(mt.CacheLoadError):
+            mt.load_provenance()
+        with self.assertRaises(mt.CacheLoadError):
+            mt.save_mt_cache({})
+        with self.assertRaises(mt.CacheLoadError):
+            mt.save_provenance()
+        self.assertEqual(self.cache_path.read_bytes(), damaged)
+        self.assertEqual(self.prov_path.read_bytes(), damaged)
+
+    def test_save_allowed_after_file_is_fixed(self) -> None:
+        self.cache_path.write_text("[]", encoding="utf-8")
+        with self.assertRaises(mt.CacheLoadError):
+            mt.load_mt_cache()
+        self.cache_path.write_text("{}", encoding="utf-8")
+        self.assertEqual(mt.load_mt_cache(), {})
+        mt.save_mt_cache({"de:x": "y"})
+        self.assertEqual(mt.load_mt_cache(), {"de:x": "y"})
+
+
+class TestDoNotTranslatePassthrough(unittest.TestCase):
+    def test_every_shipped_locale_gets_the_passthrough(self) -> None:
+        # With no curated locale sections, the old merge looped over nothing and
+        # every DO_NOT_TRANSLATE entry was dead.
+        import dictionaries
+
+        for locale in mt.LOCALE_TO_GOOGLE:
+            for keyword in dictionaries.DO_NOT_TRANSLATE:
+                self.assertEqual(dictionaries.TRANSLATIONS[locale].get(keyword), keyword)
+
+
 if __name__ == "__main__":
     unittest.main()

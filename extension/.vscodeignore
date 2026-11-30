@@ -22,3 +22,15 @@ icon_source.svg
 # resolved to the literal string "undefined"). The bug is fixed, but excluded
 # defensively in case a future build script regresses the same way.
 undefined/**
+
+# Developer-only translation tooling, its tests and its local cache. The
+# installed extension never runs any of it. Listed by name rather than as
+# scripts/** because scripts/library/** is run by the extension and must ship.
+scripts/i18n/**
+scripts/generate_translations.py
+scripts/check_l10n_keys.py
+scripts/test_check_l10n_keys.py
+
+# Locally generated report output. It is git-ignored, which does not keep it out
+# of the package.
+reports/**

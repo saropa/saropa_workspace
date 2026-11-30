@@ -58,8 +58,14 @@ Saropa Translate, the new translation tool, joins the Saropa Suite features. [lo
 
 ### Changed
 - The rating request now appears once, at the first start after installing or updating, instead of after a number of editor starts, and never again once shown. It offers Rate on Marketplace and Rate on Open VSX. Anyone who already rated or chose No Thanks is not asked again.
+- The extension package no longer includes developer-only translation scripts, their tests, their cache or locally generated reports.
+- Maintenance: publishing, including publishing an existing package, now stops when the translated language files fail verification, and that failure cannot be ignored.
+- Maintenance: translation checks now catch altered icon codes, repeated or overlong text, leaked instructions, wrong Urdu letters and lost product names, and more product names are kept untranslated.
+- Maintenance: the translation tooling now honors `OLLAMA_HOST`, allows its context size and temperature to be set, and writes its list of suspect strings under the extension's `reports` folder by default.
 
 ### Fixed
+- Maintenance: the translation tooling now stops with an error when its saved cache or history file cannot be read, instead of replacing it with an empty one.
+- Maintenance: an empty blocklist no longer crashes the bad-translation check.
 - Bundled scripts now run in the open project folder. An installed extension ran them in the script's own folder inside the extension, so tests and reports looked at the wrong folder.
 - Repair Flutter SDK now restores and checks the open project, not a folder inside the extension. In a folder without `pubspec.yaml` it stops before changing anything. It copies `pubspec.lock` to `pubspec.lock.bak` (numbered if one exists) before deleting it, and keeps the lock if the copy fails.
 - Routines: a member whose command failed, or a macro member with a failed step, now shows as failed in the routine summary and marks the routine failed. Before, it read as dispatched and the routine reported a clean run.

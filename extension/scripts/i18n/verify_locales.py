@@ -5,7 +5,8 @@ Checks every non-English locale in both file families against English:
   * runtime: src/i18n/locales/<loc>.json (nested)   source en.json
   * manifest: package.nls.<loc>.json (flat)         source package.nls.json
 Problem classes: missing, extra, empty, placeholder, identical, suspicious.
-Exit code 1 if any problem is found (see --warn-identical / --only).
+Exit code 1 if any problem is found (see --warn-identical / --only), or if a
+locale in EXPECTED_LOCALES has no catalog.
 """
 from __future__ import annotations
 
@@ -19,6 +20,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent.parent
 CLASSES = ["missing", "extra", "empty", "placeholder", "identical", "suspicious"]
+# Locales that must ship. Catalog discovery only sees files that exist, so a
+# deleted or never-generated locale would otherwise pass unnoticed. The publish
+# gate runs this script, which keeps the list in this one place.
+EXPECTED_LOCALES: tuple[str, ...] = ()
 
 # Short action labels: English values (lowercased) treated as button labels.
 LABELS = {"dismiss", "cancel", "close", "ignore", "open", "apply", "ok", "save",
@@ -31,6 +36,9 @@ BACKTICK = re.compile(r"`[^`]*`")
 MD_LINK = re.compile(r"\[[^\]]*\]\(([^)]*)\)")
 URL = re.compile(r"(?:https?|command|file)://\S+|command:[\w.\-?=%&/,]+")
 WORD = re.compile(r"[A-Za-z]{3,}")
+# VS Code icon syntax such as "$(check)" or "$(sync~spin)". A translated or
+# dropped name renders as literal text instead of the icon.
+CODICON = re.compile(r"\$\([^)]*\)")
 
 
 def flatten(obj, prefix=""):
@@ -52,6 +60,7 @@ def tokens(s: str) -> dict:
     """Things that must match English exactly (as multisets)."""
     return {
         "placeholders": Counter(PH.findall(s)),
+        "codicons": Counter(CODICON.findall(s)),
         "code": Counter(BACKTICK.findall(s)),
         "links": Counter(MD_LINK.findall(s)),
         "urls": Counter(URL.findall(s)),
@@ -74,6 +83,8 @@ def real_words(s: str, allowed_words: set) -> list[str]:
     s = URL.sub(" ", s)
     s = PH.sub(" ", s)
     s = MD_LINK.sub(" ", s)
+    # An icon name is not English left untranslated.
+    s = CODICON.sub(" ", s)
     return [w for w in WORD.findall(s) if w.lower() not in allowed_words]
 
 
@@ -157,10 +168,26 @@ def discover(ext: Path):
     return fams, locales
 
 
+def missing_catalogs(fams: dict) -> list[dict]:
+    """Expected locales lacking a catalog file, one entry per absent file.
+
+    Both families are checked: a locale with a runtime catalog but no manifest
+    catalog (or the reverse) still ships half in English.
+    """
+    return [{"locale": l, "family": fam}
+            for l in EXPECTED_LOCALES
+            for fam, (_, pathfn) in fams.items()
+            if not pathfn(l).is_file()]
+
+
 def run(ext: Path, allow_path: Path) -> dict:
     allow = load_allow(allow_path)
     fams, locales = discover(ext)
-    report = {"locales": {}, "totals": {c: 0 for c in CLASSES}}
+    # Expected locales join the audit even with no file on disk, so their keys
+    # are counted as missing alongside the named-catalog failure.
+    locales = sorted(set(locales) | set(EXPECTED_LOCALES))
+    report = {"locales": {}, "totals": {c: 0 for c in CLASSES},
+              "missing_catalogs": missing_catalogs(fams)}
     for fam, (src, pathfn) in fams.items():
         en = load(src)
         for l in locales:
@@ -212,6 +239,11 @@ def main(argv=None) -> int:
     print(summarize(report))
     failing = [c for c in CLASSES if not (c == "identical" and args.warn_identical)]
     bad = sum(report["totals"][c] for c in failing)
+    # Named one by one and counted on their own, so an absent catalog fails the
+    # run whatever the per-key totals say.
+    for m in report["missing_catalogs"]:
+        print(f"expected locale '{m['locale']}' has no {m['family']} catalog")
+    bad += len(report["missing_catalogs"])
     print(f"\n{'FAIL' if bad else 'OK'}: {bad} problem(s)")
     return 1 if bad else 0
 

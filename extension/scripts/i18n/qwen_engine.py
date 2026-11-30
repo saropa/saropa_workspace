@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Qwen 3 offline machine-translation engine for the extension i18n pipeline.
 
-Calls the local Ollama daemon's native /api/chat endpoint (localhost:11434)
+Calls the local Ollama daemon's native /api/chat endpoint (resolved by ``ollama_base_url``)
 with a GPU-selected model from the Qwen 3 ladder (14B / 8B / 4B). Returns
 translated strings or None per item so the caller can fall back to Google.
 
@@ -15,6 +15,11 @@ Simplified to the 3-function public API that ``mt_fallback.py`` expects:
 Environment variables:
   SAROPA_QWEN_MODEL       Pin a specific Ollama model tag (default: auto by VRAM).
   SAROPA_QWEN_TIMEOUT     Per-call timeout in seconds (default 90, clamped [15,600]).
+  SAROPA_QWEN_NUM_CTX     Model context window in tokens (default and clamp:
+                          _QWEN_DEFAULT_NUM_CTX / _QWEN_NUM_CTX_RANGE).
+  SAROPA_QWEN_TEMPERATURE Sampling temperature (default and clamp:
+                          _QWEN_DEFAULT_TEMPERATURE / _QWEN_TEMPERATURE_RANGE).
+  OLLAMA_HOST             Ollama endpoint, same syntax Ollama reads (see ollama_base_url).
   SAROPA_SKIP_QWEN=1      Disable Qwen entirely (pipeline uses Google only).
   SAROPA_QWEN_KEEP_ALIVE  How long Ollama keeps the model resident between calls
                           (default "5m"). The run unloads explicitly when it
@@ -52,6 +57,7 @@ Process hygiene (see bugs/infra_translation_engine_orphans_llama_server_processe
 from __future__ import annotations
 
 import atexit
+import ipaddress
 import json
 import os
 import re
@@ -61,6 +67,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from collections import deque
 from typing import NamedTuple
@@ -68,7 +75,123 @@ from typing import NamedTuple
 # ---------------------------------------------------------------------------
 # Ollama endpoint
 # ---------------------------------------------------------------------------
-_OLLAMA_BASE = "http://localhost:11434"
+# The one place the endpoint is decided. It used to be a literal here AND in
+# semantic_check.py, and neither read OLLAMA_HOST (the variable Ollama itself
+# reads), so a daemon on another host or port -- including one this pipeline
+# spawned, which inherits the environment -- was unreachable.
+_OLLAMA_DEFAULT_SCHEME = "http"
+_OLLAMA_DEFAULT_HOST = "localhost"
+_OLLAMA_DEFAULT_PORT = 11434
+# Ports Ollama assumes when OLLAMA_HOST names a scheme but no port.
+_OLLAMA_SCHEME_PORTS = {"http": 80, "https": 443}
+# OLLAMA_HOST is primarily the daemon's BIND address, so it is often a wildcard.
+# A client cannot connect to a wildcard on Windows, so map it to loopback.
+# (urlsplit returns IPv6 hosts without brackets, so "[::]" arrives as "::".)
+_OLLAMA_WILDCARD_HOSTS = {"0.0.0.0", "::"}
+
+
+def _is_bare_ipv6(text: str) -> bool:
+    """True when *text* is an unbracketed IPv6 address with nothing around it."""
+    try:
+        ipaddress.IPv6Address(text)
+    except ValueError:
+        return False
+    return True
+
+
+def ollama_base_url(raw: str | None = None) -> str:
+    """Ollama base URL (no trailing slash) from *raw* or ``OLLAMA_HOST``.
+
+    Accepts the forms Ollama accepts: ``host``, ``host:port``, ``:port``,
+    ``scheme://host[:port]`` and a bare IPv6 address, each with an optional path
+    prefix (a daemon behind a reverse proxy). Missing parts take Ollama's
+    defaults. Read on every call, not at import, so a test or a caller that sets
+    OLLAMA_HOST after import is honored.
+    """
+    value = (os.environ.get("OLLAMA_HOST", "") if raw is None else raw).strip()
+    if not value:
+        return f"{_OLLAMA_DEFAULT_SCHEME}://{_OLLAMA_DEFAULT_HOST}:{_OLLAMA_DEFAULT_PORT}"
+    # Same port rule as Ollama: no scheme -> 11434; an explicit http:// or
+    # https:// without a port -> that scheme's standard port.
+    default_port = _OLLAMA_DEFAULT_PORT
+    if "://" in value:
+        default_port = _OLLAMA_SCHEME_PORTS.get(
+            value.split("://", 1)[0].lower(), _OLLAMA_DEFAULT_PORT,
+        )
+    # urlsplit needs a scheme to find the netloc; "host:port" alone would parse
+    # "host" as the scheme.
+    full = value if "://" in value else f"{_OLLAMA_DEFAULT_SCHEME}://{value}"
+    # urlsplit reads the last colon group of a bare "::1" as a port and raises,
+    # so bracket a bare IPv6 address first.
+    prefix, rest = full.split("://", 1)
+    netloc, slash, tail = rest.partition("/")
+    if _is_bare_ipv6(netloc):
+        full = f"{prefix}://[{netloc}]{slash}{tail}"
+    parts = urllib.parse.urlsplit(full)
+    scheme = parts.scheme or _OLLAMA_DEFAULT_SCHEME
+    host = parts.hostname or _OLLAMA_DEFAULT_HOST
+    if host in _OLLAMA_WILDCARD_HOSTS:
+        host = _OLLAMA_DEFAULT_HOST
+    # An IPv6 literal must be bracketed again inside a URL.
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = parts.port or default_port
+    except ValueError as exc:
+        # A bad port is a typo. Failing loudly beats silently talking to a
+        # different daemon than the one the operator configured.
+        raise ValueError(f"OLLAMA_HOST={value!r} has an invalid port") from exc
+    # Keep a path prefix (dropping it sent calls to a proxy's root). Callers
+    # append "/api/...", so no trailing slash.
+    return f"{scheme}://{host}:{port}{parts.path.rstrip('/')}"
+
+
+# ---------------------------------------------------------------------------
+# Per-request model options
+# ---------------------------------------------------------------------------
+# Named settings for what used to be literals inside _call_ollama. Defaults are
+# unchanged; the env overrides let a longer source string or a larger model be
+# tried without editing code.
+# num_ctx: the default holds the prompt (context, rules, glossary) plus the source
+# and its translation. The longest English source here is 881 characters, and a
+# non-Latin translation can take several times its token count; raise
+# SAROPA_QWEN_NUM_CTX if such strings come back truncated. Ollama multiplies the
+# context by the parallel request count, so a larger default costs VRAM on every run.
+_QWEN_DEFAULT_NUM_CTX = 2048
+_QWEN_NUM_CTX_RANGE = (512, 32768)
+# temperature: low, because a UI string has one right translation and sampling
+# variety only adds drift between runs.
+_QWEN_DEFAULT_TEMPERATURE = 0.1
+_QWEN_TEMPERATURE_RANGE = (0.0, 2.0)
+
+
+def _env_number(name: str, default: float, bounds: tuple[float, float], cast):
+    """Read env *name* with *cast*, clamped to *bounds*; blank or invalid -> *default*.
+
+    Same tolerance as parallel_requests(): an unparsable value falls back to the
+    default instead of aborting a long run.
+    """
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = cast(raw)
+    except ValueError:
+        return default
+    return max(cast(bounds[0]), min(cast(bounds[1]), value))
+
+
+def _model_options() -> dict[str, float | int]:
+    """Ollama ``options`` for a translation call (SAROPA_QWEN_NUM_CTX / _TEMPERATURE)."""
+    return {
+        "temperature": _env_number(
+            "SAROPA_QWEN_TEMPERATURE", _QWEN_DEFAULT_TEMPERATURE,
+            _QWEN_TEMPERATURE_RANGE, float,
+        ),
+        "num_ctx": _env_number(
+            "SAROPA_QWEN_NUM_CTX", _QWEN_DEFAULT_NUM_CTX, _QWEN_NUM_CTX_RANGE, int,
+        ),
+    }
 
 # ---------------------------------------------------------------------------
 # LLM output sanitization — strips control tokens that leak into translations
@@ -123,7 +246,10 @@ _LOCALE_LANGUAGE_NAMES: dict[str, str] = {
     "ko": "Korean (한국어, Hangul script)",
     "nl": "Dutch (Nederlands, Latin script)",
     "pl": "Polish (Polski, Latin script)",
-    "pt": "Portuguese (Português, Latin script)",
+    # Named variant: VS Code ships Brazilian Portuguese (pt-br) as its Portuguese
+    # display language, so an unqualified "Portuguese" let the model mix in
+    # European spellings and vocabulary.
+    "pt": "Brazilian Portuguese (Português do Brasil, Latin script)",
     "ru": "Russian (Русский, Cyrillic script)",
     "sw": "Swahili (Kiswahili, Latin script)",
     "th": "Thai (ไทย, Thai script)",
@@ -131,7 +257,9 @@ _LOCALE_LANGUAGE_NAMES: dict[str, str] = {
     "uk": "Ukrainian (Українська, Cyrillic script)",
     "ur": "Urdu (اردو, Arabic/Nastaliq script)",
     "vi": "Vietnamese (Tiếng Việt, Latin script)",
-    "zh": "Chinese Simplified (简体中文, CJK characters)",
+    # Region named for the same reason as "pt": VS Code's zh-cn display language
+    # is Mainland usage, which differs in vocabulary from Taiwan or Hong Kong.
+    "zh": "Simplified Chinese as used in Mainland China (简体中文, CJK characters)",
 }
 
 # Non-Latin targets get a hard single-script constraint.
@@ -350,7 +478,7 @@ def _daemon_popen_kwargs(ollama_bin: str) -> dict[str, object]:
 def _endpoint_up(timeout_s: float = 2.0) -> bool:
     try:
         with urllib.request.urlopen(
-            f"{_OLLAMA_BASE}/api/version", timeout=timeout_s
+            f"{ollama_base_url()}/api/version", timeout=timeout_s
         ) as resp:
             return resp.status == 200
     except Exception:  # noqa: BLE001
@@ -360,7 +488,7 @@ def _endpoint_up(timeout_s: float = 2.0) -> bool:
 def _has_model(timeout_s: float = 5.0) -> bool:
     try:
         with urllib.request.urlopen(
-            f"{_OLLAMA_BASE}/api/tags", timeout=timeout_s
+            f"{ollama_base_url()}/api/tags", timeout=timeout_s
         ) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception:  # noqa: BLE001
@@ -1075,6 +1203,20 @@ def _ensure_ready() -> tuple[bool, str]:
 # Translation prompt + call
 # ---------------------------------------------------------------------------
 
+# Product description that opens every translation prompt. It used to describe a
+# Dart/Flutter lint-rules extension (copied from saropa_lints), which primed the
+# model toward analyzer vocabulary for strings about shortcuts, scripts and
+# schedules. Brand names need no instruction here: mt_fallback shields them
+# (_DO_NOT_TRANSLATE) as placeholder tokens, which rule 3 already covers.
+_PROMPT_CONTEXT = (
+    "Context: Saropa Workspace, a Visual Studio Code extension for software "
+    "developers. It saves files, folders, URLs and commands as sidebar shortcuts, "
+    "runs scripts and scheduled tasks, watches folders, and shows project "
+    "dashboards, notes and release status. The text is user-interface copy: "
+    "labels, buttons, messages and setting descriptions. Tone should be "
+    "professional and clear.\n\n"
+)
+
 # Domain senses for English terms qwen3:8b mistranslated in a measured 40-string
 # de/ar/ja comparison (audit -> "appliance", suppress -> "install", gates -> "strict
 # rules", transitives -> "gerund"). The model picked the wrong *sense* of the word,
@@ -1142,9 +1284,7 @@ def _build_prompt(text: str, target_bcp47: str) -> str:
         )
 
     return (
-        "Context: A VS Code extension for Dart/Flutter developers. The extension "
-        "provides lint rules, code analysis, and project health tools. Tone "
-        "should be professional and clear.\n\n"
+        _PROMPT_CONTEXT +
         # Glossary sits before the task so the model reads the senses before the text.
         f"{_glossary_block(text)}"
         f"Task: Translate the following English text into {lang_label}.\n\n"
@@ -1178,10 +1318,9 @@ def _call_ollama(prompt: str, timeout_s: float) -> str | None:
         "messages": [{"role": "user", "content": prompt}],
         "think": False,
         "stream": False,
-        "options": {
-            "temperature": 0.1,
-            "num_ctx": 2048,
-        },
+        # Named, env-overridable settings (see _model_options) instead of the
+        # literals that used to sit here.
+        "options": _model_options(),
         # WHY not "30m": this is a batch job that knows when it is finished.
         # A half-hour residency meant the model stayed committed long after the
         # last string was translated, for no benefit. A short window still spans
@@ -1190,7 +1329,7 @@ def _call_ollama(prompt: str, timeout_s: float) -> str | None:
         "keep_alive": _keep_alive(),
     }
     req = urllib.request.Request(
-        f"{_OLLAMA_BASE}/api/chat",
+        f"{ollama_base_url()}/api/chat",
         data=json.dumps(req_data).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -1302,7 +1441,7 @@ def unload_model(*, log=None) -> bool:
         return False
     payload = {"model": _model_tag(), "prompt": "", "keep_alive": 0}
     req = urllib.request.Request(
-        f"{_OLLAMA_BASE}/api/generate",
+        f"{ollama_base_url()}/api/generate",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",

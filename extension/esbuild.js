@@ -20,6 +20,21 @@ function copyCodiconAssets() {
   }
 }
 
+// l10n's setLocale() reads non-English catalogs from disk at activation, and src/ is
+// excluded from the .vsix, so they are copied into dist/. English is left out because
+// it is bundled. The folder is rebuilt each time so a deleted catalog cannot linger.
+function copyLocaleCatalogs() {
+  const from = path.join(__dirname, "src", "i18n", "locales");
+  const to = path.join(__dirname, "dist", "locales");
+  fs.rmSync(to, { recursive: true, force: true });
+  fs.mkdirSync(to, { recursive: true });
+  for (const file of fs.readdirSync(from)) {
+    if (file.endsWith(".json") && file !== "en.json") {
+      fs.copyFileSync(path.join(from, file), path.join(to, file));
+    }
+  }
+}
+
 // Surface esbuild errors in the VS Code "watch" task panel with file:line:col so
 // a failed bundle is clickable rather than buried in raw stderr.
 const problemMatcherPlugin = {
@@ -62,6 +77,7 @@ async function main() {
     },
   });
   copyCodiconAssets();
+  copyLocaleCatalogs();
   if (watch) {
     await ctx.watch();
   } else {

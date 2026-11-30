@@ -1,6 +1,7 @@
 import { BoardGroupProvider, addBoardGroup } from "./commands/boardOutside";
 import { sweepBoardTemps } from "./commands/boardWrite";
 import * as vscode from "vscode";
+import * as path from "node:path";
 import { ShortcutStore } from "./model/shortcutStore";
 import { ShortcutsTreeProvider } from "./views/shortcutsTreeProvider";
 import { ShortcutFilterState } from "./views/shortcutFilter";
@@ -39,7 +40,7 @@ import { shortcutBadges } from "./exec/shortcutBadges";
 import { clearLastBrief } from "./exec/lastBrief";
 import { tappedShortcuts } from "./model/tappedShortcuts";
 import { registerRecipeCommands } from "./recipes/recipeCommands";
-import { l10n } from "./i18n/l10n";
+import { setLocale } from "./i18n/l10n";
 import {
   maybeOfferFavoritesImport,
   maybeNotifyAiContextDefaultChange,
@@ -282,6 +283,10 @@ function wireShortcutRemovalCleanup(
 // (scheduler, chain runner, git/idle/expiry watchers), then runs the post-load tail
 // once the shortcut set has finished loading.
 export async function activate(context: vscode.ExtensionContext): Promise<WorkspaceApi> {
+  // First, before anything can call l10n(): a string read earlier would stay in
+  // English. The folder is where esbuild.js copies the catalogs (src/ is not packaged).
+  setLocale(vscode.env.language, path.join(context.extensionPath, "dist", "locales"));
+
   const store = new ShortcutStore(context);
   // Disposes the store's onDidChange / onDidRemoveShortcut EventEmitters. The store
   // lives for the whole extension lifetime today, so this only matters on the
