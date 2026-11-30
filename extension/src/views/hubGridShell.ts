@@ -1,6 +1,6 @@
 import * as crypto from "crypto";
 import { l10n } from "../i18n/l10n";
-import { HUBGRID_STYLE, HUBGRID_SCRIPT } from "./hubGridAssets";
+import { HUBGRID_STYLE, HUBGRID_ICONS, HUBGRID_SCRIPT } from "./hubGridAssets";
 
 // Localized strings the client script renders. Kept out of the inlined JS so the panel
 // stays translation-ready (the catalog is the single source); the script reads them
@@ -15,9 +15,11 @@ function uiStrings(): Record<string, string> {
     copy: l10n("hubGrid.copyLink"),
     empty: l10n("hubGrid.empty"),
     emptyFiltered: l10n("hubGrid.emptyFiltered"),
+    notPolled: l10n("hubGrid.notPolled"),
     addWatch: l10n("hubGrid.addWatch"),
     dismiss: l10n("hubGrid.dismiss"),
     rateLimited: l10n("hubGrid.rateLimited"),
+    rateLimitedUntil: l10n("hubGrid.rateLimitedUntil"),
     scanFailed: l10n("hubGrid.scanFailed"),
     shown: l10n("hubGrid.shown"),
     updated: l10n("hubGrid.updated"),
@@ -28,6 +30,10 @@ function uiStrings(): Record<string, string> {
   };
 }
 
+// The grid is the one focusable composite widget (tabindex 0): screen readers follow
+// aria-activedescendant only on the element that holds focus. It lives in the static
+// shell, so repaints (which replace only its rows) never drop that focus.
+//
 // The static HTML shell: a strict CSP locked to this load's nonce (no remote anything),
 // the title row with the Refresh button, the filter bar, the banner area and the grid.
 // Data arrives by postMessage and the inlined script renders it.
@@ -59,9 +65,10 @@ export function renderHubGridShell(): string {
 <div id="filters" class="filters" role="group" aria-label="${l10n("hubGrid.filterLabel")}"></div>
 <div id="live" class="sr-only" aria-live="polite"></div>
 <div id="empty" class="empty hidden"></div>
-<table id="grid" role="grid" aria-label="${title}" class="hidden">
+<table id="grid" role="grid" tabindex="0" aria-label="${title}" class="hidden">
   <tbody id="rows"></tbody>
 </table>
+${HUBGRID_ICONS}
 <script nonce="${nonce}">const STRINGS = ${JSON.stringify(uiStrings())};
 ${HUBGRID_SCRIPT}</script>
 </body>

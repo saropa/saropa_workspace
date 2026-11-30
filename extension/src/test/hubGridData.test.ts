@@ -20,17 +20,31 @@ function source(parts: {
   items?: Record<string, GitHubWatchItem[]>;
   unseen?: Record<string, string[]>;
   errors?: Record<string, string>;
+  resetAts?: Record<string, number>;
 }): HubGridSource {
   return {
     watches: () => parts.watches,
     items: (id) => parts.items?.[id] ?? [],
+    // A repo counts as polled once the test gives it a cache entry, as in the engine.
+    polled: (id) => parts.items?.[id] !== undefined,
     unseen: (id) => parts.unseen?.[id] ?? [],
-    error: (id) => parts.errors?.[id],
+    error: (id) => {
+      const message = parts.errors?.[id];
+      return message === undefined ? undefined : { message, resetAt: parts.resetAts?.[id] };
+    },
   };
 }
 
 test("returns empty rows and repos when there are no watches", () => {
-  assert.deepEqual(buildHubGridPayload(source({ watches: [] })), { type: "load", repos: [], rows: [], banners: [] });
+  assert.deepEqual(buildHubGridPayload(source({ watches: [] })), { type: "load", repos: [], unpolled: [], rows: [], banners: [] });
+});
+
+test("lists only the repos with no successful poll as unpolled", () => {
+  const payload = buildHubGridPayload(source({
+    watches: [repo("r1", "o/polled-empty"), repo("r2", "o/never")],
+    items: { r1: [] },
+  }));
+  assert.deepEqual(payload.unpolled, ["o/never"]);
 });
 
 test("skips folder watches and disabled repo watches", () => {
@@ -77,6 +91,20 @@ test("a failed scan produces a banner, and 403 and 429 read as rate limited", ()
     errors: { r1: "403 rate limit exceeded", r2: "429 Too Many Requests", r3: "500 Server Error" },
   }));
   assert.deepEqual(payload.banners.map((b) => [b.repo, b.rateLimited]), [["o/a", true], ["o/b", true], ["o/c", false]]);
+});
+
+test("a banner carries the reset time on a 12-hour clock only when the error has one", () => {
+  // Built from local parts so the expected hour does not depend on the time zone.
+  const resetAt = new Date(2026, 0, 1, 15, 5).getTime();
+  const payload = buildHubGridPayload(source({
+    watches: [repo("r1", "o/a"), repo("r2", "o/b")],
+    errors: { r1: "403 Forbidden", r2: "500 Server Error" },
+    resetAts: { r1: resetAt },
+  }));
+  // Digits and separators vary by locale; 15:05 must not appear on a 12-hour clock.
+  assert.match(payload.banners[0].resetTime ?? "", /3.05/);
+  assert.doesNotMatch(payload.banners[0].resetTime ?? "", /15/);
+  assert.equal("resetTime" in payload.banners[1], false);
 });
 
 test("a repo with a failed scan keeps its cached rows alongside the banner", () => {

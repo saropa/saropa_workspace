@@ -285,6 +285,8 @@ test("a repo watch with an invalid slug logs a scan error and has no cached item
   await settle(() => log.length === 1);
   assert.match(log[0], /Could not scan .*invalid repo slug: not-a-slug/);
   assert.deepEqual(running.getCachedRepoItems(watch.id), []);
+  // A failed fetch is not a poll: the HubGrid panel must not call this repo empty.
+  assert.equal(running.hasPolledRepo(watch.id), false);
   assert.equal(__fileWatchers().length, 0);
 });
 
@@ -294,7 +296,9 @@ test("a failed repo scan records its error and signals listeners, a refresh resc
   running.onDidScanRepo(() => void signals++);
   const watch = await store.add({ id: "repo3", target: "not-a-slug", kind: "repo", isFile: false, mode: "new", enabled: true, global: true });
   await settle(() => log.length === 1);
-  assert.match(running.getRepoScanError(watch.id) ?? "", /invalid repo slug: not-a-slug/);
+  assert.match(running.getRepoScanError(watch.id)?.message ?? "", /invalid repo slug: not-a-slug/);
+  // Not a GitHub refusal, so there is no reset time to show.
+  assert.equal(running.getRepoScanError(watch.id)?.resetAt, undefined);
   assert.equal(signals, 1);
   await running.refreshRepoWatches();
   assert.equal(log.length, 2);

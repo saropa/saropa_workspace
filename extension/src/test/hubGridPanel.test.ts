@@ -29,6 +29,7 @@ let refreshCalls: number;
 
 const engine = (): FolderWatchEngine => ({
   getCachedRepoItems: (id: string) => (id === "r1" ? items : []),
+  hasPolledRepo: (id: string) => id === "r1",
   getRepoScanError: () => undefined,
   refreshRepoWatches: async () => { refreshCalls++; },
   onDidScanRepo: scanned.event,

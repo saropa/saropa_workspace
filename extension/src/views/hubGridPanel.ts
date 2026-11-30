@@ -67,6 +67,7 @@ export class HubGridPanel {
     return {
       watches: () => this.store.list(),
       items: (id) => this.engine.getCachedRepoItems(id),
+      polled: (id) => this.engine.hasPolledRepo(id),
       unseen: (id) => this.store.getUnseen(id),
       error: (id) => this.engine.getRepoScanError(id),
     };

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isValidRepoSlug, parseRepoSlug, repoIssuesUrl, rateLimitWarning } from "../github/githubClient";
+import { isValidRepoSlug, parseRepoSlug, repoIssuesUrl, rateLimitWarning, rateLimitResetAt, GitHubRequestError } from "../github/githubClient";
 
 test("isValidRepoSlug accepts a plain owner/repo", () => {
   assert.equal(isValidRepoSlug("saropa/saropa-workspace"), true);
@@ -69,4 +69,26 @@ test("rateLimitWarning names the remaining and limit counts", () => {
 
 test("rateLimitWarning is undefined when the headers are absent (e.g. a stubbed test response)", () => {
   assert.equal(rateLimitWarning(new Headers()), undefined);
+});
+
+test("rateLimitResetAt reads the reset header of a spent budget or a 429", () => {
+  assert.equal(rateLimitResetAt(403, rateHeaders("0")), 1_700_000_000_000);
+  assert.equal(rateLimitResetAt(429, rateHeaders("5")), 1_700_000_000_000);
+});
+
+test("rateLimitResetAt prefers retry-after, counted from now", () => {
+  assert.equal(rateLimitResetAt(403, new Headers({ "retry-after": "60" }), 1000), 61_000);
+});
+
+test("rateLimitResetAt is undefined for refusals that are not rate limiting or name no time", () => {
+  // A permission 403 still carries the reset header while budget remains.
+  assert.equal(rateLimitResetAt(403, rateHeaders("42")), undefined);
+  assert.equal(rateLimitResetAt(500, rateHeaders("0")), undefined);
+  assert.equal(rateLimitResetAt(429, new Headers()), undefined);
+});
+
+test("GitHubRequestError keeps the status-first message and carries the reset time", () => {
+  const error = new GitHubRequestError({ status: 403, statusText: "Forbidden", headers: rateHeaders("0") });
+  assert.equal(error.message, "403 Forbidden");
+  assert.equal(error.resetAt, 1_700_000_000_000);
 });

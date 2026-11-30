@@ -53,6 +53,11 @@ export class FakeDocument extends FakeElement implements FakeDocumentLike {
   createElementNS(_ns: string, tag: string): FakeElement {
     return this.createElement(tag);
   }
+  // Page scripts ask this before moving focus on a repaint. The fake page counts as
+  // focused; a test of the unfocused case overrides it on its own document.
+  hasFocus(): boolean {
+    return true;
+  }
   getElementById(id: string): FakeElement | null {
     return this.querySelector("#" + id);
   }

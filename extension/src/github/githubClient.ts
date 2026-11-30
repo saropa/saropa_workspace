@@ -155,6 +155,44 @@ export function rateLimitWarning(headers: Headers): string | undefined {
   });
 }
 
+// When a refused request may be retried, in epoch milliseconds, or undefined when the
+// response is not a rate-limit refusal or names no time. GitHub sends x-ratelimit-reset
+// on ordinary responses too (including a permission 403), so that header counts only
+// when the budget is spent or the status is 429. retry-after (the secondary limit, in
+// seconds from now) wins because it is the wait GitHub asks for on this refusal.
+// Pure and exported for testing.
+export function rateLimitResetAt(
+  status: number,
+  headers: Headers,
+  now: number = Date.now()
+): number | undefined {
+  if (status !== 403 && status !== 429) {
+    return undefined;
+  }
+  // Number(null) and Number("") are 0, so an absent header becomes NaN instead.
+  const read = (name: string): number => Number(headers.get(name) || Number.NaN);
+  const retryAfter = read("retry-after");
+  if (Number.isFinite(retryAfter)) {
+    return now + retryAfter * 1000;
+  }
+  const exhausted = status === 429 || headers.get("x-ratelimit-remaining") === "0";
+  const resetSeconds = read("x-ratelimit-reset");
+  return exhausted && Number.isFinite(resetSeconds) ? resetSeconds * 1000 : undefined;
+}
+
+// A refused fetch. The message stays "<status> <statusText>" (the banner classifies on
+// the leading status code); the reset time rides along because the response headers
+// are gone once this is thrown.
+export class GitHubRequestError extends Error {
+  readonly resetAt: number | undefined;
+
+  constructor(response: { status: number; statusText: string; headers: Headers }) {
+    super(`${response.status} ${response.statusText}`);
+    this.name = "GitHubRequestError";
+    this.resetAt = rateLimitResetAt(response.status, response.headers);
+  }
+}
+
 // Fetch every open issue and PR for a repo. GitHub's /issues endpoint returns both
 // mixed together (a PR carries a `pull_request` field, a plain issue does not), so
 // one call covers issues and PR-title/author/labels; draft status needs the /pulls
@@ -176,7 +214,7 @@ export async function fetchOpenRepoItems(
     fetch(`${base}/pulls?state=open&per_page=100&sort=updated`, { headers }),
   ]);
   if (!issuesResp.ok) {
-    throw new Error(`${issuesResp.status} ${issuesResp.statusText}`);
+    throw new GitHubRequestError(issuesResp);
   }
   const rawIssues = (await issuesResp.json()) as RawIssue[];
 

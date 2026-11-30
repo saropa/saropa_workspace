@@ -16,6 +16,14 @@ export interface GitHubWatchItem {
   readonly draft?: boolean;
 }
 
+// Why a repo's last scan failed, as the engine remembers it for the HubGrid banner.
+// `resetAt` (epoch milliseconds) is present only when GitHub refused the request for
+// rate limiting and said when to retry; every other failure carries the message alone.
+export interface RepoScanError {
+  readonly message: string;
+  readonly resetAt?: number;
+}
+
 // An "owner/repo" slug split into its parts.
 export interface RepoSlug {
   readonly owner: string;

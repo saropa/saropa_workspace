@@ -17,8 +17,8 @@ import {
 import { scanFolderTarget, scanRepoTarget, repoPollIntervalMs } from "./folderWatchScan";
 import { toastFolderDelta, toastRepoItems } from "./folderWatchToast";
 import { l10n } from "../i18n/l10n";
-import { repoIssuesUrl } from "../github/githubClient";
-import { GitHubWatchItem } from "../github/githubTypes";
+import { GitHubRequestError, repoIssuesUrl } from "../github/githubClient";
+import { GitHubWatchItem, RepoScanError } from "../github/githubTypes";
 
 // Engine for the folder/file watches (PLAN_FILE_AND_FOLDER_WATCH). Two jobs:
 //   1. On startup, scan each enabled watch and diff it against the cached baseline,
@@ -69,11 +69,12 @@ export class FolderWatchEngine implements vscode.Disposable {
   // Repo watch ids with a seed fetch currently in flight — see seedRepoWatchIfNew.
   private readonly seedingRepoIds = new Set<string>();
 
-  // Last scan failure message per repo watch (e.g. "403 Forbidden" when GitHub
-  // rate-limits the poll). The output channel keeps the full log, but the HubGrid
-  // panel needs the failure as data so it can show a banner naming the repo. Cleared
-  // on the next successful scan so a recovered repo stops showing the banner.
-  private readonly repoScanErrors = new Map<string, string>();
+  // Last scan failure per repo watch (e.g. "403 Forbidden" when GitHub rate-limits
+  // the poll, with the reset time when GitHub gave one). The output channel keeps the
+  // full log, but the HubGrid panel needs the failure as data so it can show a banner
+  // naming the repo. Cleared on the next successful scan so a recovered repo stops
+  // showing the banner. In memory only, like repoItemsCache.
+  private readonly repoScanErrors = new Map<string, RepoScanError>();
 
   // Fires after every repo-watch scan settles (success or failure), so the HubGrid
   // panel repaints from the fresh cache without polling on its own timer.
@@ -104,9 +105,16 @@ export class FolderWatchEngine implements vscode.Disposable {
     return this.repoItemsCache.get(watchId) ?? [];
   }
 
-  // The failure message from a repo watch's most recent scan, or undefined when the
-  // last scan succeeded (or none has run yet).
-  getRepoScanError(watchId: string): string | undefined {
+  // Whether any fetch for this repo watch has succeeded this session. getCachedRepoItems
+  // answers [] both for "never fetched" and "nothing open", and the HubGrid panel must
+  // not claim a repo has no open items before it has actually been read.
+  hasPolledRepo(watchId: string): boolean {
+    return this.repoItemsCache.has(watchId);
+  }
+
+  // The failure from a repo watch's most recent scan, or undefined when the last scan
+  // succeeded (or none has run yet).
+  getRepoScanError(watchId: string): RepoScanError | undefined {
     return this.repoScanErrors.get(watchId);
   }
 
@@ -348,7 +356,9 @@ export class FolderWatchEngine implements vscode.Disposable {
         l10n("folderWatch.scanError", { label: this.nameOf(watch), error })
       );
       if (watchKind(watch) === "repo") {
-        this.repoScanErrors.set(watch.id, error);
+        // Only a GitHub refusal knows a reset time; a network or slug error has none.
+        const resetAt = err instanceof GitHubRequestError ? err.resetAt : undefined;
+        this.repoScanErrors.set(watch.id, { message: error, resetAt });
         this._onDidScanRepo.fire();
       }
       return;

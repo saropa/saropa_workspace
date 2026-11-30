@@ -1,5 +1,5 @@
 import { FolderWatch, watchKind } from "../model/folderWatchModel";
-import { GitHubWatchItem } from "../github/githubTypes";
+import { GitHubWatchItem, RepoScanError } from "../github/githubTypes";
 
 // Pure host-side shaping for the HubGrid panel: turns the watch list plus the engine's
 // per-watch caches into the one flat `load` payload the webview renders. Kept free of
@@ -24,17 +24,22 @@ export interface HubGridRow {
 
 // A repo whose last scan failed. `rateLimited` selects the dedicated rate-limit wording
 // (GitHub answers 403, or 429 for secondary limits) over the generic failure text.
+// `resetTime` is the already-formatted retry time, absent when GitHub named none.
 export interface HubGridBanner {
   readonly watchId: string;
   readonly repo: string;
   readonly error: string;
   readonly rateLimited: boolean;
+  readonly resetTime?: string;
 }
 
-// The one message the grid page receives; `repos` lists the filter choices and `banners` the repos whose last scan failed.
+// The one message the grid page receives; `repos` lists the filter choices, `unpolled`
+// the repos not yet read successfully (so an empty filter is not reported as "nothing
+// open"), and `banners` the repos whose last scan failed.
 export interface HubGridPayload {
   readonly type: "load";
   readonly repos: readonly string[];
+  readonly unpolled: readonly string[];
   readonly rows: readonly HubGridRow[];
   readonly banners: readonly HubGridBanner[];
 }
@@ -44,8 +49,20 @@ export interface HubGridPayload {
 export interface HubGridSource {
   watches(): readonly FolderWatch[];
   items(watchId: string): readonly GitHubWatchItem[];
+  polled(watchId: string): boolean;
   unseen(watchId: string): readonly string[];
-  error(watchId: string): string | undefined;
+  error(watchId: string): RepoScanError | undefined;
+}
+
+// The reset instant as a local 12-hour clock time ("3:05 PM"). hour12 is forced so a
+// 24-hour system locale does not change the clock style; no date, because GitHub's
+// rate-limit windows reset within the hour.
+function formatResetTime(resetAt: number): string {
+  return new Date(resetAt).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
 // 403 is GitHub's primary rate-limit answer and 429 its secondary one; the scan error
@@ -66,6 +83,7 @@ function byUpdatedDesc(a: HubGridRow, b: HubGridRow): number {
 // poll them, so any cache they still hold is stale by construction.
 export function buildHubGridPayload(source: HubGridSource): HubGridPayload {
   const repos: string[] = [];
+  const unpolled: string[] = [];
   const rows: HubGridRow[] = [];
   const banners: HubGridBanner[] = [];
   for (const watch of source.watches()) {
@@ -73,6 +91,9 @@ export function buildHubGridPayload(source: HubGridSource): HubGridPayload {
       continue;
     }
     repos.push(watch.target);
+    if (!source.polled(watch.id)) {
+      unpolled.push(watch.target);
+    }
     const unseen = new Set(source.unseen(watch.id));
     for (const item of source.items(watch.id)) {
       rows.push({
@@ -93,13 +114,16 @@ export function buildHubGridPayload(source: HubGridSource): HubGridPayload {
       banners.push({
         watchId: watch.id,
         repo: watch.target,
-        error,
-        rateLimited: isRateLimited(error),
+        error: error.message,
+        rateLimited: isRateLimited(error.message),
+        // Left off entirely (not set to undefined) when there is no reset time, so
+        // the renderer falls back to the wording that does not mention one.
+        ...(error.resetAt === undefined ? {} : { resetTime: formatResetTime(error.resetAt) }),
       });
     }
   }
   rows.sort(byUpdatedDesc);
-  return { type: "load", repos, rows, banners };
+  return { type: "load", repos, unpolled, rows, banners };
 }
 
 // Resolve a click's ids back to the cached item. Undefined when the watch or item is

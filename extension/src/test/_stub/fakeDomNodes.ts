@@ -124,6 +124,34 @@ export class FakeElement extends FakeNode {
   get firstChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
   }
+  get firstElementChild(): FakeElement | null {
+    return this.children[0] ?? null;
+  }
+  // A <template> keeps its markup under `content`. The fake parses it as ordinary
+  // children, so the element stands in for its own fragment.
+  get content(): FakeElement | undefined {
+    return this.tag === "template" ? this : undefined;
+  }
+  // Copies the tag and attributes, plus the subtree when `deep`; listeners are not copied,
+  // as in a browser.
+  cloneNode(deep = false): FakeElement {
+    const copy = new FakeElement(this.tag, this.ownerDocument);
+    for (const [name, value] of this.attrs) {
+      copy.attrs.set(name, value);
+    }
+    if (deep) {
+      for (const child of this.childNodes) {
+        copy.appendChild(child instanceof FakeElement ? child.cloneNode(true) : new FakeText(child.textContent));
+      }
+    }
+    return copy;
+  }
+  replaceChildren(...nodes: FakeNode[]): void {
+    this.clear();
+    for (const node of nodes) {
+      this.appendChild(node);
+    }
+  }
   get id(): string {
     return this.attrs.get("id") ?? "";
   }
