@@ -19,8 +19,13 @@ The script:
 4. Clears local VS Code extension caches that may be corrupted.
 5. Cleans the global pub cache to remove potentially corrupted packages.
 6. Rebuilds the Flutter SDK by running flutter doctor.
-7. Restores project dependencies with flutter pub get.
+7. Restores project dependencies: backs up pubspec.lock to pubspec.lock.bak
+   (numbered .bak.1, .bak.2 ... when one exists), deletes pubspec.lock and
+   .dart_tool, then runs flutter pub get.
 8. Optionally tests custom_lint to verify the fix.
+
+The project is the folder the script is started in. Without a pubspec.yaml there,
+the script exits with an error before killing, deleting or clearing anything.
 
 CHANGELOG:
 ---------------------------------------------------------------------------
@@ -36,8 +41,9 @@ Version 1.0.0 (2026-01-17)
 Author:    Saropa
 Copyright: (c) 2026 Saropa. All rights reserved.
 License:   MIT
-Usage:     Close VS Code and all IDEs, then run from an ELEVATED terminal:
-           python flutter_sdk_repair.py
+Usage:     Close VS Code and all IDEs, then run from an ELEVATED terminal,
+           from the Flutter project's root folder:
+           python <path to>/flutter-sdk-repair/__main__.py
 """
 
 import os
@@ -67,10 +73,8 @@ except ImportError:
 SCRIPT_VERSION = "1.0.0"
 SCRIPT_DATE = "2026-01-17"
 
-# Use a temp directory on the same drive as the workspace (cwd), not the
-# extension install path — the extension may be on a different drive.
-_workspace_drive = Path.cwd().resolve().anchor  # e.g., "D:\\" on Windows
-FLUTTER_TEMP_DIR = Path(_workspace_drive) / "saropa-build-temp"
+# Folder name of the build temp directory, created at the root of the project's drive.
+FLUTTER_TEMP_DIR_NAME = "saropa-build-temp"
 
 # Processes to terminate (without .exe extension)
 PROCESSES_TO_KILL = [
@@ -468,9 +472,73 @@ def rebuild_flutter_sdk():
     )
 
 
+def flutter_temp_dir(project_dir: Path) -> Path:
+    """Build temp directory for a project."""
+    # Same drive as the project, not the script: the extension may be installed on a
+    # different drive, and temp files must not land on the wrong volume.
+    return Path(project_dir.anchor) / FLUTTER_TEMP_DIR_NAME
+
+
+def require_flutter_project(project_dir: Path):
+    """Exit non-zero unless the folder holds a pubspec.yaml."""
+    # Called before any destructive step: killing processes and clearing global caches
+    # from a wrong folder cannot be undone and would leave nothing to restore.
+    if (project_dir / "pubspec.yaml").is_file():
+        return
+    print_colored(f"   FATAL: No pubspec.yaml in {project_dir}", "red")
+    print_colored("   Run this script from a Flutter project's root folder. Nothing was changed.", "yellow")
+    sys.exit(1)
+
+
+def backup_pubspec_lock(project_dir: Path) -> Path | None:
+    """
+    Copy pubspec.lock to a new backup file beside it.
+
+    Returns the backup path, or None when there is no lock file. Raises OSError when
+    the lock cannot be copied; the caller must then keep the lock.
+    """
+    lock_path = project_dir / "pubspec.lock"
+    if not lock_path.exists():
+        return None
+
+    # Read before creating the backup, so an unreadable lock leaves no empty file.
+    content = lock_path.read_bytes()
+
+    backup_path = project_dir / "pubspec.lock.bak"
+    number = 0
+    while True:
+        try:
+            # Exclusive create: an earlier backup may be the only good copy of the
+            # lock, so it is never overwritten; the next numbered name is used.
+            backup_file = backup_path.open("xb")
+            break
+        except FileExistsError:
+            number += 1
+            backup_path = project_dir / f"pubspec.lock.bak.{number}"
+
+    try:
+        with backup_file:
+            backup_file.write(content)
+    except OSError:
+        # A truncated file would pass for a good backup later (e.g. disk full).
+        backup_path.unlink(missing_ok=True)
+        raise
+    return backup_path
+
+
 def restore_dependencies(project_dir: Path):
     """Restore project dependencies."""
     print_subheader("Restoring Project Dependencies")
+
+    # Back up the lock first: it pins the resolved versions and may be uncommitted.
+    try:
+        backup_path = backup_pubspec_lock(project_dir)
+    except OSError as e:
+        print_colored(f"   FATAL: Could not back up {project_dir / 'pubspec.lock'}: {e}", "red")
+        print_colored("   pubspec.lock and .dart_tool were not deleted; flutter pub get was not run.", "yellow")
+        sys.exit(1)
+    if backup_path:
+        print_colored(f"   Backed up pubspec.lock to: {backup_path}", "green")
 
     # Clean local project caches first
     remove_path(project_dir / "pubspec.lock", "pubspec.lock")
@@ -531,8 +599,8 @@ def main():
     """Main entry point."""
     start_time = datetime.now()
 
-    # Resolved before STEP 0 changes directory, so a hand-launched run still finds the
-    # project's opt-out under the folder it was started from. This script reads no
+    # A hand-launched run finds the project's opt-out under the folder it was started
+    # from. This script reads no
     # arguments; print_rate_notice checks sys.argv for --no-rate-prompt itself.
     rate_project_file = resolve_project_file()
 
@@ -546,15 +614,17 @@ def main():
     # --- STEP 0: Prepare Environment ---
     print_header("STEP 0: Preparing Environment")
 
-    FLUTTER_TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    os.environ["TEMP"] = str(FLUTTER_TEMP_DIR)
-    os.environ["TMP"] = str(FLUTTER_TEMP_DIR)
-    print_colored(f"   Temp directory: {FLUTTER_TEMP_DIR}", "cyan")
+    # The project is the folder the script was started in (the extension passes the
+    # open project as cwd), never a path derived from the script's own location.
+    # Checked first, so a wrong folder is refused before anything is touched.
+    project_dir = Path.cwd().resolve()
+    require_flutter_project(project_dir)
 
-    # Navigate from scripts/clean/ to project root
-    script_dir = Path(__file__).resolve().parent
-    project_dir = script_dir.parent.parent
-    os.chdir(project_dir)
+    temp_dir = flutter_temp_dir(project_dir)
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["TEMP"] = str(temp_dir)
+    os.environ["TMP"] = str(temp_dir)
+    print_colored(f"   Temp directory: {temp_dir}", "cyan")
     print_colored(f"   Project directory: {project_dir}", "cyan")
 
     # Find Flutter SDK

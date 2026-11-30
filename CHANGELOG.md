@@ -62,6 +62,7 @@ Saropa Translate, the new translation tool, joins the Saropa Suite features. [lo
 
 ### Fixed
 - Bundled scripts now run in the open project folder. An installed extension ran them in the script's own folder inside the extension, so tests and reports looked at the wrong folder.
+- Repair Flutter SDK now restores and checks the open project, not a folder inside the extension. In a folder without `pubspec.yaml` it stops before changing anything. It copies `pubspec.lock` to `pubspec.lock.bak` (numbered if one exists) before deleting it, and keeps the lock if the copy fails.
 - Routines: a member whose command failed, or a macro member with a failed step, now shows as failed in the routine summary and marks the routine failed. Before, it read as dispatched and the routine reported a clean run.
 
 ---

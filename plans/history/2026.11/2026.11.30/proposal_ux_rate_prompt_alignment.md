@@ -273,7 +273,7 @@ Per `CLAUDE.md`, agents do not run `npm test` or the full suite in this repo; th
 - Scripts: `_shared/saropa_rate_notice.py`; project file passed in `SAROPA_WORKSPACE_PROJECT_FILE` (configured location, else an existing legacy one). The helper also skips the notice for `-h` / `--help` / `--dry-run` in the arguments, which covers run-test forwarding `--help` to `flutter test` and the two scripts that read no arguments. Fallbacks print nothing; the argparse scripts' fallback still registers `--no-rate-prompt` (hidden) and run-test's fallback still strips it, so a script copied out without `_shared` accepts the flag.
 - device-connect: every `debug_connect.connect` handler and `main` return a success boolean; option 4 (status) counts as success. The exit code is unchanged (0 for a failed menu action).
 - dependency-report: the success point is a written report.
-- Found, not fixed: `flutter-sdk-repair` changes directory to `Path(__file__).parent.parent` (`<extension>/scripts`), not the project, so its restore and verify steps do not run in the user's project. Filed as [flutter_sdk_repair_project_dir_is_extension_folder.md](../../../../bugs/flutter_sdk_repair_project_dir_is_extension_folder.md).
+- Found, not fixed: `flutter-sdk-repair` changes directory to `Path(__file__).parent.parent` (`<extension>/scripts`), not the project, so its restore and verify steps do not run in the user's project. Filed as [flutter_sdk_repair_project_dir_is_extension_folder.md](flutter_sdk_repair_project_dir_is_extension_folder.md).
 
 ---
 
