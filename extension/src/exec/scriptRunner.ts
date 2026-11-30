@@ -1,11 +1,17 @@
 import * as vscode from "vscode";
 import * as fs from "fs";
+import * as path from "path";
 import {
   LibraryScript,
   ScriptRequirement,
   resolveScriptEntry,
 } from "../model/scriptLibrary";
-import { Shortcut } from "../model/shortcut";
+import {
+  Shortcut,
+  KNOWN_CONFIG_DIRS,
+  configDirName,
+  configuredProjectFileRelative,
+} from "../model/shortcut";
 import { runShortcut } from "./runner";
 import { findOnPath } from "./interpreterDetect";
 import {
@@ -14,6 +20,33 @@ import {
   cloneWithResolvedTokens,
 } from "./promptTokens";
 import { l10n } from "../i18n/l10n";
+
+// Environment variable that hands a library script the project config file to read its
+// `rate_prompt` opt-out from. The Python side (`_shared/saropa_rate_notice.py`) reads
+// the same name; a script cannot read the configDir setting or rely on its own cwd.
+export const PROJECT_FILE_ENV = "SAROPA_WORKSPACE_PROJECT_FILE";
+
+// The project config file a library script should read, for one project folder: the
+// configured location when it exists, else the first known legacy location that does
+// (the same order the store reads in), else the configured path, which the script
+// treats as "no file".
+export function projectFileForScript(projectRoot: string): string {
+  const configured = path.join(projectRoot, configuredProjectFileRelative());
+  if (fs.existsSync(configured)) {
+    return configured;
+  }
+  const currentDir = configDirName();
+  for (const dir of KNOWN_CONFIG_DIRS) {
+    if (dir === currentDir) {
+      continue;
+    }
+    const legacy = path.join(projectRoot, dir, "saropa-workspace.json");
+    if (fs.existsSync(legacy)) {
+      return legacy;
+    }
+  }
+  return configured;
+}
 
 // The manifest-declared `requires` entries not found on PATH, excluding ones marked
 // `optional` (a script that degrades gracefully without a tool, like device-connect's
@@ -74,8 +107,10 @@ export async function runLibraryScript(
     return;
   }
 
-  const folders = vscode.workspace.workspaceFolders;
-  if (!folders || folders.length === 0) {
+  // The project the script works on. Read once and null-checked in the same place it
+  // is used, so the run below never indexes an empty folder list.
+  const projectFolder = vscode.workspace.workspaceFolders?.[0];
+  if (!projectFolder) {
     void vscode.window.showWarningMessage(
       l10n("scripts.run.noWorkspace", { name: script.label })
     );
@@ -113,9 +148,30 @@ export async function runLibraryScript(
     effectiveShortcut = cloneWithResolvedTokens(shortcut, values);
   }
 
+  // The script's entry file lives in the extension install, which belongs to no
+  // workspace folder, so the planner would resolve $workspaceRoot (and with it the
+  // manifest's cwd) to the script's own folder. Pass the open project folder as the
+  // token instead; the first folder is the same rule recipe shell actions use.
+  const projectRoot = projectFolder.uri.fsPath;
+  const runShortcutWithEnv: Shortcut = {
+    ...effectiveShortcut,
+    exec: {
+      ...effectiveShortcut.exec,
+      env: {
+        ...(effectiveShortcut.exec?.env ?? {}),
+        [PROJECT_FILE_ENV]: projectFileForScript(projectRoot),
+      },
+    },
+  };
+
   const uri = vscode.Uri.file(entryPath);
   try {
-    await runShortcut(effectiveShortcut, uri, "manual");
+    // Running a library script is a user gesture that bypasses runShortcutCommand,
+    // so the use flag is set here.
+    await runShortcut(runShortcutWithEnv, uri, "manual", {
+      extraTokens: { workspaceRoot: projectRoot },
+      countUse: true,
+    });
   } catch (err: unknown) {
     // runShortcut surfaces most failures internally, but a truly unexpected
     // throw (malformed plan, missing interpreter) should not vanish silently.

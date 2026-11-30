@@ -55,6 +55,14 @@ try:
 except ImportError:
     show_logo = lambda: None  # noqa: E731
 
+# Rating notice from the shared folder; degrade to a no-op if it is absent (the folder
+# ships with the library, so only a copied-out script lacks it).
+try:
+    from saropa_rate_notice import print_rate_notice, resolve_project_file  # noqa: E402
+except ImportError:
+    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
+    resolve_project_file = lambda *_args, **_kwargs: None  # noqa: E731
+
 # --- SCRIPT CONFIGURATION ---
 SCRIPT_VERSION = "1.0.0"
 SCRIPT_DATE = "2026-01-17"
@@ -523,6 +531,11 @@ def main():
     """Main entry point."""
     start_time = datetime.now()
 
+    # Resolved before STEP 0 changes directory, so a hand-launched run still finds the
+    # project's opt-out under the folder it was started from. This script reads no
+    # arguments; print_rate_notice checks sys.argv for --no-rate-prompt itself.
+    rate_project_file = resolve_project_file()
+
     # Display branding
     show_logo()
 
@@ -615,6 +628,10 @@ def main():
     print()
     print_colored(f"   Total time: {minutes}m {seconds}s", "cyan")
     print()
+
+    # Success point: only a repair whose custom_lint check passed, before the exit.
+    if custom_lint_ok:
+        print_rate_notice(project_file=rate_project_file)
 
     # Return appropriate exit code
     sys.exit(0 if custom_lint_ok else 1)

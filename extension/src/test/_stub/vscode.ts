@@ -30,7 +30,7 @@ import { FakeWebviewPanel, fakeWebviewPanel, createdPanels } from "./vscodeWebvi
 // Value types live in vscodeTypes.ts; re-exported so `./_stub/vscode` stays the one entry point.
 export * from "./vscodeTypes";
 export * from "./vscodeWebview";
-export { env, __externalOpens, __resetEnv } from "./vscodeEnv";
+export { env, __externalOpens, __resetEnv, __setExternalOpenResult } from "./vscodeEnv";
 export { authentication, __authRequests, __resetAuth, __setAuthFailure, __setAuthSession } from "./vscodeAuth";
 export { CodeLens, Range, Selection,TextEditorRevealType, __openedDocuments, __shownEditors, __setVisibleEditors, __resetOpenedDocuments } from "./vscodeEditor";
 export { commands, __registeredCommands, __recordedCommands, __resetRecordedCommands, __setKnownCommands, __failCommands } from "./vscodeCommands";

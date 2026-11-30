@@ -5,6 +5,8 @@ import type { Uri } from "./vscodeTypes";
 import { __clipboardWrites, clearClipboardWrites, recordClipboardWrite } from "./vscodeExtras";
 
 const externalOpens: string[] = [];
+// What openExternal reports: true (opened) unless a test models the host refusing.
+let externalOpenResult = true;
 
 /** Stub of `vscode.env`: only the clipboard and openExternal the extension uses. */
 export const env = {
@@ -19,7 +21,7 @@ export const env = {
   },
   async openExternal(target: Uri): Promise<boolean> {
     externalOpens.push(target.toString());
-    return true;
+    return externalOpenResult;
   },
 };
 
@@ -28,8 +30,14 @@ export function __externalOpens(): readonly string[] {
   return externalOpens;
 }
 
-/** Test hook: empties the clipboard and the opened-URL log. */
+/** Test hook: sets what openExternal reports, to model a URL the host did not open. */
+export function __setExternalOpenResult(opened: boolean): void {
+  externalOpenResult = opened;
+}
+
+/** Test hook: empties the clipboard and the opened-URL log, and restores a successful open. */
 export function __resetEnv(): void {
   clearClipboardWrites();
   externalOpens.length = 0;
+  externalOpenResult = true;
 }

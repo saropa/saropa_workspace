@@ -85,6 +85,11 @@ export interface ProjectShortcutsFile {
   // config shortcut) into and out of a folder; an entry is removed when the shortcut
   // moves back to top level.
   autoGroups: Record<string, string>;
+  // Opt-out read by the bundled library scripts (Python), not by the extension:
+  // false hides the rating notice they print after a successful run. Optional and
+  // absent from emptyProjectShortcutsFile, so a file that never had it gains no key.
+  // Kept on the model only so a store rewrite does not erase the user's choice.
+  rate_prompt?: boolean;
 }
 
 // A brand-new project shortcuts file: version-stamped, on the Default set, with

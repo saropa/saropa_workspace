@@ -3,6 +3,7 @@ import { Shortcut, shortcutKind } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { isRunnable, getOutputChannel } from "../exec/runner";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { showHubQuickPick } from "./hubQuickPick";
 import { l10n } from "../i18n/l10n";
 
@@ -145,7 +146,8 @@ export async function runBootSequence(store: ShortcutStore): Promise<void> {
     try {
       // Run command dispatch covers all shortcut kinds: a runnable file runs, a
       // non-runnable file opens, an action shortcut fires its action.
-      await vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);
+      // The automatic twin of runPin: boot sequence members never count as uses.
+      await vscode.commands.executeCommand(RUN_PIN_AUTO_COMMAND, shortcut);
       ran++;
     } catch (err) {
       channel.appendLine(

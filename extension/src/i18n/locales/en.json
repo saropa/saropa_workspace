@@ -1391,6 +1391,7 @@
   "routine.status.dispatched": "Started",
   "routine.note.missing": "Shortcut not found — it was removed or renamed since this routine was configured. Edit the routine to re-link or remove this member.",
   "routine.note.failedExit": "exit code {code} — see this member's section below or the output channel for details.",
+  "routine.note.actionFailed": "the command or a macro step failed — see the output channel for details.",
   "routine.summary.generated": "Generated",
   "routine.summary.readFailed": "This member's report could not be read — open the link above.",
   "routine.summary.noReports": "The routine ran; no member produced a report to show.",
@@ -3145,8 +3146,9 @@
   "releaseBoard.tags.msg.exported": "Release Board: tags and rules exported.",
   "releaseBoard.projects.label.tagsRules": "Tags and rules...",
   "releaseBoard.projects.label.tagsRulesTip": "Open the editor for tags, link words, naming and severity keywords, with a preview against your open documents.",
-  "ratePrompt.message": "Enjoying Saropa Workspace? A rating on the Marketplace helps other developers find it.",
-  "ratePrompt.rate": "Rate It",
-  "ratePrompt.remindLater": "Remind Later",
-  "ratePrompt.noThanks": "No Thanks"
+  "ratePrompt.message": "Finding Saropa Workspace helpful? A quick rating or review helps other developers find it, and it really motivates the people building it. Every one counts! If it could be more helpful, please raise an issue report. [View the store page]({storeUrl}) · [Report an issue]({issuesUrl})",
+  "ratePrompt.rateMarketplace": "Rate on Marketplace",
+  "ratePrompt.rateOpenVsx": "Rate on Open VSX",
+  "ratePrompt.notNow": "Not now",
+  "ratePrompt.never": "Don’t ask again"
 }

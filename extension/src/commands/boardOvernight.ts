@@ -7,6 +7,7 @@ import { dependencyState } from "../exec/dependencies";
 import { isRunnable, runBlockReason } from "../exec/runPlanning";
 import { Shortcut, shortcutKind } from "../model/shortcut";
 import { toBackground } from "../exec/chainRunner";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { processRegistry } from "../exec/processRegistry";
 import { runStatusRegistry } from "../exec/runStatus";
 import { ShortcutStore } from "../model/shortcutStore";
@@ -114,7 +115,8 @@ async function runStep(store: ShortcutStore, project: ProjectDef, kind: "lint" |
   }
   const wait = waitForEnd(shortcut.id, Date.now(), ms);
   try {
-    await vscode.commands.executeCommand("saropaWorkspace.runPin", toBackground(shortcut));
+    // The automatic twin of runPin: the overnight run is not a use the user started.
+    await vscode.commands.executeCommand(RUN_PIN_AUTO_COMMAND, toBackground(shortcut));
   } catch {
     wait.cancel();
     return;

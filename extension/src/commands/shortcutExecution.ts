@@ -60,20 +60,31 @@ export function isRepeatInvocation(shortcutId: string, now: number = Date.now())
   return lastRunAt !== undefined && now - lastRunAt < REPEAT_INVOCATION_GUARD_MS;
 }
 
+/** How runShortcutCommand treats one run, as one object rather than parallel flags. */
+export interface RunCommandOptions {
+  // Set by the "Run anyway" / "Stop and re-run" choices below to bypass the
+  // single-instance guard (the user has explicitly chosen to overlap or has just
+  // stopped the prior run). Every other caller leaves it unset.
+  readonly force?: boolean;
+  // Whether a successful run counts as a use for the rating prompt. Defaults to true:
+  // the commands, tree, launcher and panels reach this as a user gesture. Automatic
+  // callers (RUN_PIN_AUTO_COMMAND, routine members) pass false.
+  readonly countUse?: boolean;
+}
+
 /**
  * The single entry point for running a shortcut. Skips annotation rows and
  * repeat triggers, enforces the single-instance guard and prerequisite, then
- * dispatches by kind. `force` bypasses the guards after the user chose to
+ * dispatches by kind. `options.force` bypasses the guards after the user chose to
  * overlap or has just stopped the earlier run.
  */
 export async function runShortcutCommand(
   store: ShortcutStore,
   shortcut: Shortcut,
-  // Set by the "Run anyway" / "Stop and re-run" choices below to bypass the
-  // single-instance guard (the user has explicitly chosen to overlap or has just
-  // stopped the prior run). Every other caller leaves it false.
-  force = false
+  options: RunCommandOptions = {}
 ): Promise<void> {
+  const force = options.force === true;
+  const countUse = options.countUse !== false;
   // A comment / separator annotation is not runnable. Inert by design (no run
   // badge, no telemetry) — this guards the command-palette / keybinding paths,
   // since the tree row itself carries no command to reach here.
@@ -94,7 +105,8 @@ export async function runShortcutCommand(
   if (!force) {
     const block = runBlockReason(shortcut);
     if (block) {
-      await handleAlreadyRunning(store, shortcut, block);
+      // The use flag goes along so a re-run chosen from the dialog keeps it.
+      await handleAlreadyRunning(store, shortcut, { reason: block, countUse });
       return;
     }
   }
@@ -107,9 +119,11 @@ export async function runShortcutCommand(
     return;
   }
   // Non-file shortcuts (recipes: url/shell/command/macro) run through the action
-  // dispatcher rather than the file runner.
+  // dispatcher rather than the file runner. Not counted here: runAction resolves
+  // before a background run ends and after failed commands, macros and routines, so
+  // each kind counts itself where its outcome is known.
   if (shortcutKind(shortcut) !== "file") {
-    await runAction(shortcut);
+    await runAction(shortcut, "manual", countUse);
     return;
   }
   const uri = store.resolveUri(shortcut);
@@ -133,7 +147,13 @@ export async function runShortcutCommand(
     vscode.window.showInformationMessage(l10n("run.openedNotRunnable", { name }));
     return;
   }
-  await execRunShortcut(shortcut, uri);
+  await execRunShortcut(shortcut, uri, "manual", { countUse });
+}
+
+/** Why a run was blocked, and the use flag a re-run from the dialog keeps. */
+interface BlockedRun {
+  readonly reason: RunBlockReason;
+  readonly countUse: boolean;
 }
 
 // A manual run was blocked because the shortcut is already running (or its cross-process
@@ -145,8 +165,9 @@ export async function runShortcutCommand(
 async function handleAlreadyRunning(
   store: ShortcutStore,
   shortcut: Shortcut,
-  reason: RunBlockReason
+  blocked: BlockedRun
 ): Promise<void> {
+  const { reason, countUse } = blocked;
   const name = shortcutDisplayName(shortcut);
   const runAnyway = l10n("run.runAnyway");
   const showOutput = l10n("run.showOutput");
@@ -165,9 +186,9 @@ async function handleAlreadyRunning(
       if (processRegistry.stop(shortcut.id)) {
         await waitUntilStopped(shortcut.id);
       }
-      await runShortcutCommand(store, shortcut, true);
+      await runShortcutCommand(store, shortcut, { force: true, countUse });
     } else if (choice === runAnyway) {
-      await runShortcutCommand(store, shortcut, true);
+      await runShortcutCommand(store, shortcut, { force: true, countUse });
     } else if (choice === showOutput) {
       getOutputChannel().show(true);
     }
@@ -186,7 +207,7 @@ async function handleAlreadyRunning(
     showOutput
   );
   if (choice === runAnyway) {
-    await runShortcutCommand(store, shortcut, true);
+    await runShortcutCommand(store, shortcut, { force: true, countUse });
   } else if (choice === showOutput) {
     getOutputChannel().show(true);
   }
@@ -308,7 +329,12 @@ export async function runShortcutOnDroppedFile(
         ...shortcut,
         exec: { ...shortcut.exec, args: [...(shortcut.exec?.args ?? []), "$droppedFile"] },
       };
-  await execRunShortcut(effectiveShortcut, uri, "manual", { droppedFile: droppedFsPath });
+  // A drop is a user gesture, so the run counts; it bypasses runShortcutCommand, so the
+  // flag is passed here.
+  await execRunShortcut(effectiveShortcut, uri, "manual", {
+    extraTokens: { droppedFile: droppedFsPath },
+    countUse: true,
+  });
 }
 
 // Build the hooks the routine engine needs (runner.ts cannot import the store /
@@ -330,7 +356,9 @@ export function createRoutineHooks(store: ShortcutStore): RoutineHooks {
       return member.pinId ? shortcuts.find((p) => p.id === member.pinId) : undefined;
     },
     runMember(shortcut: Shortcut): Promise<void> {
-      return runShortcutCommand(store, shortcut);
+      // Members never count: the routine counts once for the whole run, and a
+      // scheduled routine's members must not count at all.
+      return runShortcutCommand(store, shortcut, { countUse: false });
     },
   };
 }

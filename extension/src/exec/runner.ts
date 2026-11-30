@@ -14,6 +14,7 @@ import { planRun } from "./runPlanning";
 import { getOutputChannel, runInTerminal } from "./terminalRunner";
 import { runInExternal } from "./externalLauncher";
 import { runInBackground } from "./backgroundRunner";
+import { recordUse } from "./runUse";
 
 // Builds and launches the command for a file shortcut, routing to the resolved location
 // (integrated terminal / background channel / external OS window). The per-location
@@ -44,13 +45,27 @@ export {
   reportRelativePath,
 } from "./actionRunner";
 
+/**
+ * Per-run options for runShortcut, carried as one object so the signature does not
+ * grow a parameter per concern.
+ */
+export interface RunShortcutOptions {
+  // Run-specific token values merged over the standard file tokens (a dropped file's
+  // path, a library script's project folder).
+  readonly extraTokens?: Record<string, string>;
+  // True when the user started this run, so a successful run counts toward the rating
+  // prompt. Defaults to false here: the scheduler and other unattended callers reach
+  // runShortcut directly and must never count.
+  readonly countUse?: boolean;
+}
+
 /** The inputs of one run that the location-specific launchers need. */
 interface RunDispatch {
   readonly shortcut: Shortcut;
   readonly effectiveShortcut: Shortcut;
   readonly uri: vscode.Uri;
   readonly source: RunSource;
-  readonly extraTokens: Record<string, string> | undefined;
+  readonly options: RunShortcutOptions;
 }
 
 /**
@@ -61,7 +76,8 @@ async function dispatchPlan(
   plan: ReturnType<typeof planRun>,
   run: RunDispatch
 ): Promise<void> {
-  const { shortcut, effectiveShortcut, uri, source, extraTokens } = run;
+  const { shortcut, effectiveShortcut, uri, source, options } = run;
+  const countUse = options.countUse === true;
   switch (plan.location) {
     case "terminal":
       // A fresh terminal every run, so a shortcut launched while an earlier one
@@ -71,12 +87,22 @@ async function dispatchPlan(
       // dependent fires as soon as the command is sent. Background fires its real
       // outcome from settle() instead (so it is excluded here).
       shortcutEvents.fireComplete(shortcut.id, "dispatched");
+      // The exit is not tracked, so a user's terminal run counts once it is sent.
+      if (countUse) {
+        recordUse();
+      }
       break;
-    case "external":
-      await runInExternal(plan.commandLine, plan.cwd, plan.env, plan.elevated, plan.name);
+    case "external": {
+      const launched = await runInExternal(plan.commandLine, plan.cwd, plan.env, plan.elevated, plan.name);
       // External windows are fire-and-forget too: chain off the dispatch.
       shortcutEvents.fireComplete(shortcut.id, "dispatched");
+      // runInExternal reports a launch failure by returning false instead of
+      // throwing, so only a window that was actually requested counts.
+      if (countUse && launched) {
+        recordUse();
+      }
       break;
+    }
     case "background":
       await runInBackground(
         plan.commandLine,
@@ -87,10 +113,13 @@ async function dispatchPlan(
         plan.extractResult,
         effectiveShortcut.exec?.sound,
         // Re-run from the original shortcut (not effectiveShortcut) so a kill+retry re-resolves
-        // any interactive ${prompt:}/${pick:} tokens, matching a fresh manual run.
-        () => void runShortcut(shortcut, uri, source, extraTokens),
+        // any interactive ${prompt:}/${pick:} tokens, matching a fresh manual run. The
+        // options carry the use flag too, so a retry of a user run still counts.
+        () => void runShortcut(shortcut, uri, source, options),
         // Cross-process lock held for this run's lifetime when the shortcut opts in.
-        shortcut.lockName
+        shortcut.lockName,
+        // A background run counts only when it exits successfully (recordRunEnd).
+        countUse
       );
       break;
   }
@@ -98,12 +127,13 @@ async function dispatchPlan(
 
 // `source` distinguishes a user-triggered run ("manual", the default) from an
 // unattended scheduled fire ("scheduled", passed by the Scheduler) for the local
-// run telemetry that feeds the Recent group and the palette's recents.
+// run telemetry that feeds the Recent group and the palette's recents. Whether the
+// run counts toward the rating prompt is the separate `options.countUse` flag.
 export async function runShortcut(
   shortcut: Shortcut,
   uri: vscode.Uri,
   source: RunSource = "manual",
-  extraTokens?: Record<string, string>
+  options: RunShortcutOptions = {}
 ): Promise<void> {
   const name = shortcutDisplayName(shortcut);
 
@@ -124,7 +154,7 @@ export async function runShortcut(
     effectiveShortcut = cloneWithResolvedTokens(shortcut, resolved);
   }
 
-  const plan = planRun(effectiveShortcut, uri, extraTokens);
+  const plan = planRun(effectiveShortcut, uri, options.extraTokens);
 
   // Note unrecognized $tokens once so they are visibly left literal rather than
   // silently dropped (acceptance 2.4).
@@ -155,5 +185,5 @@ export async function runShortcut(
   // their exit, so the start cue is their only audio acknowledgment.
   playCue("start", effectiveShortcut.exec?.sound);
 
-  await dispatchPlan(plan, { shortcut, effectiveShortcut, uri, source, extraTokens });
+  await dispatchPlan(plan, { shortcut, effectiveShortcut, uri, source, options });
 }

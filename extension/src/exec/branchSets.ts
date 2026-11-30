@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { ShortcutStore } from "../model/shortcutStore";
 import { BranchTracker } from "./gitBranch";
 import { getOutputChannel } from "./runner";
+import { RUN_PIN_AUTO_COMMAND } from "./runUse";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
 
@@ -156,7 +157,8 @@ export class BranchSetBinder implements vscode.Disposable {
     void vscode.window.showInformationMessage(
       l10n("branchSet.switchedAndRan", { set, branch, name })
     );
-    void vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);
+    // The automatic twin of runPin: a checkout-triggered run is not a use the user started.
+    void vscode.commands.executeCommand(RUN_PIN_AUTO_COMMAND, shortcut);
   }
 
   dispose(): void {

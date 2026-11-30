@@ -31,8 +31,10 @@ import {
   setRoutineHooks,
   embedMemberReport,
   extractHeadline,
+  noteActionFailure,
   type RoutineHooks,
 } from "../exec/routineRunner";
+import { settle } from "./settle";
 import { openReport } from "../exec/reportOpen";
 import { runStatusRegistry } from "../exec/runStatus";
 import { recordLastReport } from "../exec/lastReport";
@@ -601,6 +603,41 @@ test("a failing member makes the whole routine fail (continue-on-failure, worst 
   } finally {
     cap.dispose();
   }
+});
+
+test("a command or macro member that noted a failure fails the routine, with no tracked result", async () => {
+  // A command / macro member records nothing in runStatusRegistry (its runner catches
+  // the error), so the failure note is the only signal; before it, this read "dispatched".
+  const cmdShortcut = shortcut({ id: "m-cmd", label: "Stats" });
+  const hooks: RoutineHooks = {
+    resolveMember: () => cmdShortcut,
+    runMember: async (p) => {
+      noteActionFailure(p.id);
+    },
+  };
+  setRoutineHooks(hooks);
+  usedShortcutIds.add("routine-cmd-fail");
+
+  const ok = await runRoutine(shortcut({ id: "routine-cmd-fail", label: "Stats run" }), [member({ pinId: "m-cmd" })], "manual");
+  assert.equal(ok, false, "the routine reports it did not succeed");
+  assert.equal(runStatusRegistry.get("routine-cmd-fail")?.outcome, "failure");
+});
+
+test("a failure noted before this run started does not fail the member", async () => {
+  // An older failure of the same shortcut must not taint a later clean run.
+  noteActionFailure("m-old");
+  const before = Date.now();
+  await settle(() => Date.now() > before);
+  const hooks: RoutineHooks = {
+    resolveMember: () => shortcut({ id: "m-old", label: "Old" }),
+    runMember: async () => undefined,
+  };
+  setRoutineHooks(hooks);
+  usedShortcutIds.add("routine-old-fail");
+
+  const ok = await runRoutine(shortcut({ id: "routine-old-fail", label: "Later" }), [member({ pinId: "m-old" })], "manual");
+  assert.equal(ok, true);
+  assert.equal(runStatusRegistry.get("routine-old-fail")?.outcome, "success");
 });
 
 test("a missing member fails the routine, which still completes", async () => {

@@ -14,6 +14,7 @@ import {
   handleShortcutImportUri,
 } from "../activation/activationHelpers";
 import { fakeContext } from "./_stub/context";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { encodeShortcutLink } from "../import/shareLink";
 import type { ShortcutStore } from "../model/shortcutStore";
 import type { Shortcut } from "../model/shortcut";
@@ -42,7 +43,7 @@ afterEach(() => {
 function runCalls(): Array<{ id: string; background: boolean }> {
   return stub
     .__recordedCommands()
-    .filter((c) => c.command === "saropaWorkspace.runPin")
+    .filter((c) => c.command === RUN_PIN_AUTO_COMMAND)
     .map((c) => {
       const s = c.args[0] as Shortcut;
       const bg = s.exec?.runLocation === "background" || s.action?.useIntegratedTerminal === false;

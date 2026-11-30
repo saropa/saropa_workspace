@@ -25,6 +25,7 @@ import {
   type WorkspaceFolder,
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { ShortcutStore } from "../model/shortcutStore";
 import { BranchSetBinder } from "../exec/branchSets";
 import type { BranchTracker } from "../exec/gitBranch";
@@ -214,7 +215,7 @@ test("an on-switch pin runs through saropaWorkspace.runPin after the switch", as
   await binder.applyNow();
   assert.equal(store.getActiveSetName(), "Release");
   const ran = __recordedCommands().filter(
-    (c) => c.command === "saropaWorkspace.runPin"
+    (c) => c.command === RUN_PIN_AUTO_COMMAND
   );
   assert.equal(ran.length, 1, "the on-switch pin should be run exactly once");
   binder.dispose();

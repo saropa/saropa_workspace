@@ -49,6 +49,26 @@ export function setRoutineHooks(hooks: RoutineHooks): void {
   routineHooks = hooks;
 }
 
+// When each shortcut's `command` or `macro` action last failed (epoch ms). Those kinds
+// have no tracked exit in runStatusRegistry and their runners catch the failure, so
+// without this a routine scored a failed command member as "dispatched" (not failed),
+// reported a clean routine, and counted it as a successful use. Kept out of
+// runStatusRegistry on purpose: recording there would also repaint the tree badge and
+// shift the run-analytics split for every standalone command run. One entry per
+// shortcut id, overwritten, so it stays bounded by the number of shortcuts.
+const actionFailures = new Map<string, number>();
+
+/** Notes that this shortcut's command or macro action just failed, for a routine reading it. */
+export function noteActionFailure(pinId: string): void {
+  actionFailures.set(pinId, Date.now());
+}
+
+/** True when the shortcut's action failed at or after `since` (this run, not an older one). */
+function actionFailedSince(pinId: string, since: number): boolean {
+  const failedAt = actionFailures.get(pinId);
+  return failedAt !== undefined && failedAt >= since;
+}
+
 // Run one routine member to completion and report its outcome. Pulled out of the
 // runRoutine loop so the engine reads as resolve -> classify -> run -> derive
 // outcome at one level. Returns the summary-row outcome, whether it counts as a
@@ -172,6 +192,21 @@ async function runRoutineMember(
       badgeShortcutId: resolved.id,
     };
   }
+  // A command or macro member that failed during this run: its runner caught the error
+  // and recorded no tracked result, so it would otherwise read as "dispatched" below.
+  if (actionFailedSince(resolved.id, startedAt)) {
+    return {
+      outcome: {
+        label: memberLabel,
+        status: "failed",
+        durationMs: Date.now() - startedAt,
+        detail: l10n("routine.note.actionFailed"),
+        reportPath,
+      },
+      failed: true,
+      badgeShortcutId: resolved.id,
+    };
+  }
   return {
     outcome: {
       label: memberLabel,
@@ -217,12 +252,14 @@ function announceRoutineStart(name: string, count: number): void {
 // Run a routine's members strictly in sequence, continue-on-failure, then write a
 // one-row-per-member summary report and badge the routine shortcut with the worst member
 // outcome. Mirrors runMacro's failure policy (one broken member never blocks the
-// rest) but over real recipe shortcuts rather than inline steps.
+// rest) but over real recipe shortcuts rather than inline steps. Returns true only
+// when the members ran and none failed, so the caller can count one successful use
+// for the whole routine.
 export async function runRoutine(
   shortcut: Shortcut,
   members: RoutineMember[],
   source: RunSource
-): Promise<void> {
+): Promise<boolean> {
   const channel = getOutputChannel();
   const name = shortcut.label ?? shortcut.id;
   // A scheduled fire is unattended: interactive members cannot be answered, so they
@@ -232,12 +269,14 @@ export async function runRoutine(
   if (!routineHooks) {
     channel.appendLine(l10n("routine.notReady", { name }));
     shortcutEvents.fireComplete(shortcut.id, "dispatched");
-    return;
+    // Nothing ran, so this is not a successful use.
+    return false;
   }
   if (members.length === 0) {
     vscode.window.showInformationMessage(l10n("routine.empty", { name }));
     shortcutEvents.fireComplete(shortcut.id, "dispatched");
-    return;
+    // An empty routine did no work, so it is not a successful use either.
+    return false;
   }
 
   announceRoutineStart(name, members.length);
@@ -277,4 +316,5 @@ export async function runRoutine(
   recordRoutineResult(shortcut.id, aggregate, anyFailed);
 
   await writeRoutineSummary(shortcut.id, name, outcomes, anyFailed, source);
+  return !anyFailed;
 }

@@ -2,7 +2,7 @@
 // under test here:
 //   - runBootSequence: the ordered run path. It reads the per-workspace sequence
 //     from the fake ExtensionContext's workspaceState, then dispatches each member
-//     through the "saropaWorkspace.runPin" command — recorded by the vscode stub —
+//     through the automatic run command (RUN_PIN_AUTO_COMMAND) — recorded by the vscode stub —
 //     so the order, the skip-a-removed-shortcut branch, the empty-sequence guard, and the
 //     stop-on-error halt are all observable without the extension host.
 //   - maybeRunBootSequenceOnOpen: the once-per-session open offer. The stub's
@@ -30,6 +30,7 @@ import {
   type WorkspaceFolder,
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { ShortcutStore } from "../model/shortcutStore";
 import {
   bootSequence,
@@ -86,9 +87,9 @@ async function storeWithShortcuts(
   return { store, ids };
 }
 
-// runPin commands recorded since the last reset, in fire order.
+// Automatic run commands recorded since the last reset, in fire order.
 function ranShortcutCount(): number {
-  return __recordedCommands().filter((c) => c.command === "saropaWorkspace.runPin")
+  return __recordedCommands().filter((c) => c.command === RUN_PIN_AUTO_COMMAND)
     .length;
 }
 
@@ -117,7 +118,7 @@ test("runBootSequence dispatches each member in stored order", async () => {
   // One dispatch per resolvable member, and the dispatched shortcut objects match the
   // sequence order (the command's first arg is the shortcut).
   const ran = __recordedCommands().filter(
-    (c) => c.command === "saropaWorkspace.runPin"
+    (c) => c.command === RUN_PIN_AUTO_COMMAND
   );
   assert.equal(ran.length, 3);
   assert.deepEqual(

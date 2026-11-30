@@ -4,6 +4,7 @@ import { Shortcut, shortcutKind } from "../model/shortcut";
 import { isRunnable, runBlockReason, blockReasonLabel, getOutputChannel } from "../exec/runner";
 
 import { toBackground } from "../exec/chainRunner";
+import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { matchesAnyGlob } from "../exec/globMatch";
 
 import { decodeSharedShortcut, describeSharedShortcut } from "../import/shareLink";
@@ -153,7 +154,8 @@ export function runShortcutsOnSave(store: ShortcutStore, savedUri: vscode.Uri): 
       continue;
     }
     fired.add(shortcut.id);
-    void vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);
+    // The automatic twin of runPin: a save-triggered run is not a use the user started.
+    void vscode.commands.executeCommand(RUN_PIN_AUTO_COMMAND, shortcut);
   }
 
   runWatchLinksOnSave(store, savedUri, shortcuts, fired);
@@ -207,7 +209,8 @@ function runWatchLinksOnSave(
     // "Running…"/"finished" toasts are the user-facing acknowledgment). Forced to the
     // background so a foreign save never steals the terminal or pops an OS window.
     getOutputChannel().appendLine(l10n("watch.firing", { name, file: fileName }));
-    void vscode.commands.executeCommand("saropaWorkspace.runPin", toBackground(shortcut));
+    // The automatic twin of runPin: a watch-link run is not a use the user started.
+    void vscode.commands.executeCommand(RUN_PIN_AUTO_COMMAND, toBackground(shortcut));
   }
 }
 

@@ -12,6 +12,7 @@ import { shortcutBadges, parseRunBadge } from "./shortcutBadges";
 import { getOutputChannel } from "./terminalRunner";
 import { createBoundedCapture } from "./outputCapture";
 import { extractAndCopy, notifyFailure, notifyCompletion } from "./backgroundNotify";
+import { recordUse } from "./runUse";
 
 // The background run path: spawn a child, stream its combined output to the shared
 // channel, settle exactly once on exit, then record the result and surface the
@@ -31,6 +32,8 @@ interface RunEndContext {
   readonly extractResult: string | undefined;
   readonly retry: (() => void) | undefined;
   readonly soundOverride: SoundOverride | undefined;
+  // True when the user started this run; it then counts as a use on success only.
+  readonly countUse: boolean;
 }
 
 /**
@@ -44,7 +47,7 @@ function recordRunEnd(
   outcome: "success" | "failure",
   code: number | null
 ): void {
-  const { child, capture, startedAt, lockName, pinId, name, cwd, extractResult, retry, soundOverride } = ctx;
+  const { child, capture, startedAt, lockName, pinId, name, cwd, extractResult, retry, soundOverride, countUse } = ctx;
   const durationMs = Date.now() - startedAt;
   const endedAt = Date.now();
   // Free the cross-process lock now this run has ended (release only clears our
@@ -65,6 +68,12 @@ function recordRunEnd(
   // Real tracked outcome for the chain engine — a shortcut chained "after" this one
   // (with onlyOnSuccess) runs only when this background run actually succeeded.
   shortcutEvents.fireComplete(pinId, outcome);
+  // A background run is counted here, where its exit is known, and nowhere upstream:
+  // the caller's await resolves right after the spawn, so counting there would count
+  // failed runs too. The settled guard makes this fire at most once per run.
+  if (countUse && outcome === "success") {
+    recordUse();
+  }
   // Snapshot once — getCaptured() rebuilds head+marker+tail on each call,
   // so caching avoids a redundant up-to-1MB string allocation.
   const captured = capture.getCaptured();
@@ -101,7 +110,11 @@ export async function runInBackground(
   // freed port can be retried in one click; absent for callers with no retry route.
   retry?: () => void,
   // Cross-process lock name held for this run's lifetime when the shortcut opts in.
-  lockName?: string
+  lockName?: string,
+  // True when the user started this run, so a successful exit counts as a use.
+  // Defaults to false so callers that do not opt in (scheduled or automatic runs,
+  // the Mobile Remote Control panel) never count.
+  countUse = false
 ): Promise<void> {
   const cp = await import("child_process");
   const channel = getOutputChannel();
@@ -137,7 +150,7 @@ export async function runInBackground(
     }
     settled = true;
     recordRunEnd(
-      { child, capture, startedAt, lockName, pinId, name, cwd, extractResult, retry, soundOverride },
+      { child, capture, startedAt, lockName, pinId, name, cwd, extractResult, retry, soundOverride, countUse },
       outcome,
       code
     );

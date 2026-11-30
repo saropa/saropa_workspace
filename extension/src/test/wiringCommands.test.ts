@@ -92,7 +92,7 @@ test("it registers its commands without repeats, and every one is declared or ru
   assert.deepEqual(duplicateIds(ids), []);
   assert.ok(ids.length > 100);
   const internal = undeclaredIds(ids).sort();
-  assert.ok(internal.every((id) => /^saropaWorkspace\.(recipe\.|releaseBoard\.editorLinks\.|runPinOnFile$|scheduleRecipe$)/.test(id)), internal.join(", "));
+  assert.ok(internal.every((id) => /^saropaWorkspace\.(recipe\.|releaseBoard\.editorLinks\.|runPinAuto$|runPinOnFile$|scheduleRecipe$)/.test(id)), internal.join(", "));
 });
 
 test("it returns the branch set binder and hands it to the context to dispose", () => {

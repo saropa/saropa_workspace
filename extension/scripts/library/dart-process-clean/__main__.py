@@ -79,6 +79,20 @@ except ImportError:
     def print_yellow(msg: str) -> None: print(msg)
     def print_cyan(msg: str) -> None: print(msg)
 
+# Rating notice from the shared folder; degrade to a no-op if it is absent (the folder
+# ships with the library, so only a copied-out script lacks it).
+try:
+    from saropa_rate_notice import add_no_rate_prompt_argument, print_rate_notice  # noqa: E402
+except ImportError:
+
+    def add_no_rate_prompt_argument(parser):
+        # Still accept the opt-out without the shared helper, so a saved command line
+        # that passes it does not fail argument parsing; hidden from --help because
+        # this copy prints no notice to turn off.
+        parser.add_argument("--no-rate-prompt", action="store_true", help=argparse.SUPPRESS)
+
+    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
+
 # Command-line substrings that mark a dart.exe as a SERVICE we must never kill —
 # terminating any of these breaks the live VS Code session.
 _PROTECTED_MARKERS = (
@@ -255,7 +269,10 @@ def main() -> int:
         action="store_true",
         help="also kill a build_runner host (only when no watch is running)",
     )
+    add_no_rate_prompt_argument(parser)
     args = parser.parse_args()
+    # The opt-out, read once; getattr because the no-op fallback registers no flag.
+    no_rate_prompt = getattr(args, "no_rate_prompt", False)
 
     enable_windows_ansi()
     show_logo()
@@ -273,6 +290,9 @@ def main() -> int:
 
     if not procs:
         print_green("✓ No dart-family processes running. Nothing to clean.")
+        # "Nothing to clean" is a successful check, except under a dry run.
+        if not args.dry_run:
+            print_rate_notice(no_rate_prompt=no_rate_prompt)
         return 0
 
     rows = [(p, *_classify(p, args.include_dds, args.include_build_runner)) for p in procs]
@@ -280,6 +300,9 @@ def main() -> int:
 
     if kill_count == 0:
         print_green("✓ No leaked hosts found — only protected services are running.")
+        # Also "nothing to clean": a success, except under a dry run.
+        if not args.dry_run:
+            print_rate_notice(no_rate_prompt=no_rate_prompt)
         return 0
 
     if args.dry_run:
@@ -306,6 +329,9 @@ def main() -> int:
         "If the Problems tab still churns, run "
         "'Dart: Restart Analysis Server' (Ctrl+Shift+P) to reset the analyzer."
     )
+    # Success point: the kill summary. Kill failures are not detected (Stop-Process
+    # runs with SilentlyContinue), so reaching the summary is the success signal.
+    print_rate_notice(no_rate_prompt=no_rate_prompt)
     return 0
 
 
