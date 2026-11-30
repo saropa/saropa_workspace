@@ -618,8 +618,7 @@ test("a command or macro member that noted a failure fails the routine, with no 
   setRoutineHooks(hooks);
   usedShortcutIds.add("routine-cmd-fail");
 
-  const ok = await runRoutine(shortcut({ id: "routine-cmd-fail", label: "Stats run" }), [member({ pinId: "m-cmd" })], "manual");
-  assert.equal(ok, false, "the routine reports it did not succeed");
+  await runRoutine(shortcut({ id: "routine-cmd-fail", label: "Stats run" }), [member({ pinId: "m-cmd" })], "manual");
   assert.equal(runStatusRegistry.get("routine-cmd-fail")?.outcome, "failure");
 });
 
@@ -635,8 +634,7 @@ test("a failure noted before this run started does not fail the member", async (
   setRoutineHooks(hooks);
   usedShortcutIds.add("routine-old-fail");
 
-  const ok = await runRoutine(shortcut({ id: "routine-old-fail", label: "Later" }), [member({ pinId: "m-old" })], "manual");
-  assert.equal(ok, true);
+  await runRoutine(shortcut({ id: "routine-old-fail", label: "Later" }), [member({ pinId: "m-old" })], "manual");
   assert.equal(runStatusRegistry.get("routine-old-fail")?.outcome, "success");
 });
 

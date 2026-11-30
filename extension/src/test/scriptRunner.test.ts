@@ -22,8 +22,7 @@ import {
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
 import { promptMemory } from "../exec/promptMemory";
-import { runLibraryScript, missingRequirements, buildScriptShortcut, PROJECT_FILE_ENV } from "../exec/scriptRunner";
-import { setUseListener } from "../exec/runUse";
+import { runLibraryScript, missingRequirements, buildScriptShortcut } from "../exec/scriptRunner";
 import { LibraryScript } from "../model/scriptLibrary";
 
 // A command guaranteed to resolve: this test process's own node executable,
@@ -183,14 +182,10 @@ test("runLibraryScript runs the script in the open project folder, not the exten
   // the entry file belongs to no workspace folder.
   const ext = fs.mkdtempSync(path.join(os.tmpdir(), "sr-ext-"));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "sr-proj-"));
-  let uses = 0;
-  setUseListener(() => void uses++);
   __resetShell();
   try {
     fs.mkdirSync(path.join(ext, "scripts", "library", "test-script"), { recursive: true });
     fs.writeFileSync(path.join(ext, "scripts", "library", "test-script", "__main__.py"), "", "utf-8");
-    fs.mkdirSync(path.join(project, ".saropa"), { recursive: true });
-    fs.writeFileSync(path.join(project, ".saropa", "saropa-workspace.json"), "{}", "utf-8");
     __setWorkspaceFolders([{ uri: Uri.file(project), name: "proj", index: 0 }]);
 
     const script: LibraryScript = {
@@ -202,15 +197,7 @@ test("runLibraryScript runs the script in the open project folder, not the exten
     const terminal = __terminals()[0];
     assert.ok(terminal, "the script was dispatched to a terminal");
     assert.equal(path.resolve(terminal.options.cwd ?? ""), path.resolve(project));
-    // The project file the script reads its rating opt-out from.
-    assert.equal(
-      path.resolve(terminal.options.env?.[PROJECT_FILE_ENV] ?? ""),
-      path.resolve(project, ".saropa", "saropa-workspace.json")
-    );
-    // A library run is started by the user, so it counts toward the rating prompt.
-    assert.equal(uses, 1);
   } finally {
-    setUseListener(undefined);
     __resetShell();
     fs.rmSync(ext, { recursive: true, force: true });
     fs.rmSync(project, { recursive: true, force: true });

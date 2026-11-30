@@ -30,22 +30,6 @@ if sys.version_info < (3, 8):
     sys.stderr.write("device-connect requires Python 3.8 or newer.\n")
     raise SystemExit(1)
 
-# Rating notice from the shared folder beside this script; standard library only, so
-# it is safe to import before the dependency check. Degrades to a no-op if absent (the
-# folder ships with the library, so only a copied-out script lacks it).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
-try:
-    from saropa_rate_notice import add_no_rate_prompt_argument, print_rate_notice  # noqa: E402
-except ImportError:
-
-    def add_no_rate_prompt_argument(parser):
-        # Still accept the opt-out without the shared helper, so a saved command line
-        # that passes it does not fail argument parsing; hidden from --help because
-        # this copy prints no notice to turn off.
-        parser.add_argument("--no-rate-prompt", action="store_true", help=argparse.SUPPRESS)
-
-    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
-
 # import-name -> pip install-name for the packages the debug_connect package needs.
 _REQUIRED = {"rich": "rich", "plyer": "plyer", "zeroconf": "zeroconf"}
 
@@ -163,7 +147,6 @@ root of the Flutter project you are debugging.
 [bold]Usage[/bold]
   python device-connect                    run the interactive menu
   python device-connect --action express   run 'Express' non-interactively
-  python device-connect --no-rate-prompt   do not print the rating notice
   python device-connect -h                 show this help
 
 [bold]--action names[/bold] (stable — survive menu renumbering)
@@ -193,7 +176,6 @@ def _run() -> int:
         default=None,
         help="Run a menu option non-interactively by NAME (see -h for the list).",
     )
-    add_no_rate_prompt_argument(parser)
     args = parser.parse_args()
     # Resolve the stable name to the menu's CURRENT numeric key at the CLI boundary,
     # so reordering the menu can never silently repoint a saved --action command at
@@ -201,12 +183,7 @@ def _run() -> int:
     action_key = MENU_ACTIONS.get(args.action) if args.action else None
 
     try:
-        succeeded = main(action=action_key)
-        # Success point: main reports its outcome, because a failed menu action
-        # prints its failure and returns normally (exit 0 either way, unchanged).
-        # getattr because the no-op fallback registers no flag.
-        if succeeded:
-            print_rate_notice(no_rate_prompt=getattr(args, "no_rate_prompt", False))
+        main(action=action_key)
         return 0
     except KeyboardInterrupt:
         # Ctrl+C is a normal way to abort a connection attempt — exit quietly with

@@ -137,13 +137,6 @@ try:
 except ImportError:
     show_logo = lambda: None  # noqa: E731
 
-# Rating notice from the shared folder; degrade to a no-op if it is absent (the folder
-# ships with the library, so only a copied-out script lacks it).
-try:
-    from saropa_rate_notice import print_rate_notice  # noqa: E402
-except ImportError:
-    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
-
 from typing import Protocol, Type, Dict, Optional, Union, Any # 
 
 # --- Colorama Setup ---
@@ -1056,16 +1049,11 @@ if __name__ == "__main__":
     # --- Report Finalization & Output ---
     report_datetime_str = report_end_dt.strftime('%Y%m%d_%H%M%S') # Timestamp for unique filename
     log_file_name = f"detailed_change_report_{report_datetime_str}.json"
-    # Write errors are caught below and the script still exits 0, so this flag (set
-    # only once the file is written) is the success signal for the rating notice.
-    report_written = False
     try: # Write the final report dictionary to a JSON file
         with open(log_file_name, "w", encoding='utf-8') as outfile: 
             json.dump(report, outfile, indent=4, ensure_ascii=False) # Pretty print JSON, allow unicode characters
         print(f"\n{Colors.GREEN}Detailed change report written to: {Colors.BOLD}{log_file_name}{Colors.RESET}")
         
-        report_written = True
-
         # Ask user if they want to open the generated report file
         open_choice = input(f"Do you want to open '{log_file_name}' now? ({Colors.YELLOW}Y{Colors.RESET}/{Colors.YELLOW}N{Colors.RESET}): ").strip().lower()
         if open_choice == 'y':
@@ -1075,10 +1063,5 @@ if __name__ == "__main__":
             except Exception as e: print(f"{Colors.YELLOW}Could not open file automatically: {e}. Please open it manually.{Colors.RESET}")
     except IOError as e: print(f"{Colors.RED}Error writing report file: {e}{Colors.RESET}")
     except Exception as e: print(f"{Colors.RED}An unexpected error occurred during report generation or file opening: {e}{Colors.RESET}")
-
-    # Success point: the report was written. This script reads no arguments;
-    # print_rate_notice checks sys.argv for --no-rate-prompt itself.
-    if report_written:
-        print_rate_notice()
     
     print(f"\n{Colors.CYAN}Report generation complete.{Colors.RESET}")

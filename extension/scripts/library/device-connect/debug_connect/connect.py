@@ -173,10 +173,6 @@ def run_post_connect_suite(ip_and_port, auto=False, with_logcat=False):
 def connect_and_setup(config, auto, with_logcat=False, full_power=False):
     """Shared connect pipeline: resolve target -> adb connect -> [full power] -> suite.
 
-    Returns True only when a device was connected and the post-connect suite ran,
-    so the launcher can tell a real success from a run that printed a failure and
-    returned normally.
-
     Express (auto=True) auto-detects the transport: if a USB cable is actually
     attached it uses the wired device — immune to the two Wireless-Debugging
     failure modes (the connect port re-rolls every restart, and the link flaps in
@@ -205,13 +201,13 @@ def connect_and_setup(config, auto, with_logcat=False, full_power=False):
             if full_power:
                 apply_full_power(serial)
             run_post_connect_suite(serial, auto=True, with_logcat=with_logcat)
-            return True
+            return
 
     ip_and_port = resolve_connect_target(config, auto=auto)
     if not ip_and_port:
         if auto:
             console.print("[yellow]No device resolved — nothing to connect to.[/yellow]")
-        return False
+        return
 
     state = establish_connection(ip_and_port)
     if state == "authorized":
@@ -222,20 +218,18 @@ def connect_and_setup(config, auto, with_logcat=False, full_power=False):
         if full_power:
             apply_full_power(ip_and_port)
         run_post_connect_suite(ip_and_port, auto=auto, with_logcat=with_logcat)
-        return True
-    if state == "unauthorized":
+    elif state == "unauthorized":
         console.print("✖ [bold red]Device connected but UNAUTHORIZED.[/bold red]")
         console.print("You must [bold]Pair[/bold] the device first (menu option 2).")
         run_command(f"adb disconnect {ip_and_port}", show_output=False)
     else:
         console.print(f"✖ [bold red]Connection failed or device offline (state: {state}).[/bold red]")
-    return False
 
 
 def handle_android_11_plus(config):
     """Interactive Android 11+ connect (discovery + manual entry, asks per step)."""
     console.print("\n[bold cyan]--- Android 11+ (Native Wireless Debugging) ---[/bold cyan]")
-    return connect_and_setup(config, auto=False)
+    connect_and_setup(config, auto=False)
 
 
 def run_express(config, with_logcat=False, full_power=False):
@@ -253,7 +247,7 @@ def run_express(config, with_logcat=False, full_power=False):
     if full_power:
         mode += " + full power"
     console.print(f"\n[bold cyan]--- Express: connect + mirror + status ({mode}) ---[/bold cyan]")
-    return connect_and_setup(config, auto=True, with_logcat=with_logcat, full_power=full_power)
+    connect_and_setup(config, auto=True, with_logcat=with_logcat, full_power=full_power)
 
 
 def handle_pairing(config):
@@ -290,8 +284,7 @@ def handle_pairing(config):
                 "(shown under the pairing code) or press Enter to skip"
             ).strip()
             if not pair_target:
-                # Skipped: nothing was paired, so not a success.
-                return False
+                return
             if validate_ip_port(pair_target):
                 break
             console.print("✖ [bold red]Invalid format.[/bold red] Needs IP and Port separated by colon.")
@@ -300,7 +293,7 @@ def handle_pairing(config):
     code = Prompt.ask("[bold magenta]Enter the 6-digit pairing code[/bold magenta]").strip()
     if not code:
         console.print("[dim]No code entered — pairing aborted.[/dim]")
-        return False
+        return
 
     # 4. Pair NON-interactively: passing the code as a CLI arg avoids adb's own
     #    interactive "Enter pairing code:" prompt, which would block this script
@@ -316,12 +309,11 @@ def handle_pairing(config):
             "[dim]Paired. The CONNECT port differs from the pairing port — "
             "continuing to connect...[/dim]"
         )
-        # Hand off to the connect flow for the (different) live connect port; the
-        # pairing succeeds as a whole only when that connect does too.
-        return handle_android_11_plus(config)
-    console.print(f"✖ [bold red]Pairing failed:[/bold red] {pair_output}")
-    write_log("PAIR", f"Pairing failed {pair_target}: {pair_output}")
-    return False
+        # Hand off to the connect flow for the (different) live connect port.
+        handle_android_11_plus(config)
+    else:
+        console.print(f"✖ [bold red]Pairing failed:[/bold red] {pair_output}")
+        write_log("PAIR", f"Pairing failed {pair_target}: {pair_output}")
 
 
 def handle_wired_usb(config):
@@ -335,12 +327,11 @@ def handle_wired_usb(config):
     console.print("\n[bold cyan]--- Wired USB Debugging (most reliable) ---[/bold cyan]")
     target = resolve_usb_target()
     if not target:
-        return False
+        return
 
     console.print(f"✔ [bold green]Using USB device {target}.[/bold green]")
     write_log("USB", f"Wired session on {target}")
     run_post_connect_suite(target, auto=True)
-    return True
 
 
 def handle_wireless_via_usb(config):
@@ -361,7 +352,7 @@ def handle_wireless_via_usb(config):
     )
     serial = resolve_usb_target()
     if not serial:
-        return False
+        return
 
     ip_address = device_wifi_ip(serial)
     if not ip_address:
@@ -370,7 +361,7 @@ def handle_wireless_via_usb(config):
             "Connect the phone to the same Wi-Fi network and retry."
         )
         write_log("TCPIP", f"No wlan0 IP for {serial}")
-        return False
+        return
 
     # Restart adbd in TCP mode on the fixed port. This drops the USB transport
     # and re-exposes the same daemon over the network on 5555.
@@ -387,12 +378,11 @@ def handle_wireless_via_usb(config):
     if state == "authorized":
         save_config("last_ip_port", target)
         run_post_connect_suite(target, auto=True)
-        return True
-    console.print(
-        f"✖ [bold red]Wireless connect to {target} failed (state: {state}).[/bold red] "
-        "Keep the cable in and retry, or check the phone is on this Wi-Fi."
-    )
-    return False
+    else:
+        console.print(
+            f"✖ [bold red]Wireless connect to {target} failed (state: {state}).[/bold red] "
+            "Keep the cable in and retry, or check the phone is on this Wi-Fi."
+        )
 
 
 def handle_power_saving(config):
@@ -406,19 +396,18 @@ def handle_power_saving(config):
     target = resolve_connect_target(config, auto=True)
     if not target:
         console.print("[yellow]No device resolved — cannot change power settings.[/yellow]")
-        return False
+        return
 
     state = establish_connection(target)
     if state != "authorized":
         console.print(f"✖ [bold red]Device not authorized (state: {state}); cannot change power settings.[/bold red]")
-        return False
+        return
 
     save_config("last_ip_port", target)
     if _power_state_active():
         restore_power_saving(target)
     else:
         apply_power_saving(target)
-    return True
 
 
 def handle_device_health(config):
@@ -434,19 +423,18 @@ def handle_device_health(config):
     target = resolve_connect_target(config, auto=True)
     if not target:
         console.print("[yellow]No device resolved — cannot read device health.[/yellow]")
-        return False
+        return
 
     state = establish_connection(target)
     if state != "authorized":
         console.print(f"✖ [bold red]Device not authorized (state: {state}); cannot read device health.[/bold red]")
-        return False
+        return
 
     save_config("last_ip_port", target)
     # Confirm connectivity quality alongside the hardware health so a single
     # check answers both "is it reachable" and "is it OK".
     check_latency(target.split(":")[0])
     show_device_health(target)
-    return True
 
 
 # Menu rows: (key, slug, title, hint, accent-style). `key` is the interactive
@@ -498,11 +486,6 @@ def main(action=None):
     MENU_ACTIONS) to a key before calling this. Skips the interactive
     IntPrompt for non-interactive invocation. An invalid key falls back to
     the interactive prompt so a typo doesn't silently no-op the run.
-
-    Returns True when the chosen action succeeded and False when it printed a
-    failure (no adb, no device, not authorized, pairing failed). Failures still
-    return normally rather than raise, so the return value is the only place the
-    launcher can learn the outcome.
     """
     write_log("START", "Initializing Flutter Device Debug Assistant")
     console.print(
@@ -516,7 +499,7 @@ def main(action=None):
     # Pre-flight: every menu action shells out to adb. Fail fast with one clear
     # message instead of a cascade of empty outputs three steps later.
     if not require_adb():
-        return False
+        return
 
     config = load_config()
 
@@ -561,29 +544,25 @@ def main(action=None):
             default=0,
         )
 
-    # Option 4 (connection status) has no handler: it only runs the Flutter sync
-    # check below, which reports and cannot fail, so it counts as a success.
-    succeeded = True
     if choice == 0:
-        succeeded = run_express(config, with_logcat=False, full_power=True)
+        run_express(config, with_logcat=False, full_power=True)
     elif choice == 1:
-        succeeded = run_express(config, with_logcat=True)
+        run_express(config, with_logcat=True)
     elif choice == 2:
-        succeeded = handle_pairing(config)
+        handle_pairing(config)
     elif choice == 3:
-        succeeded = handle_android_11_plus(config)
+        handle_android_11_plus(config)
     elif choice == 5:
-        succeeded = handle_power_saving(config)
+        handle_power_saving(config)
     elif choice == 6:
-        succeeded = handle_device_health(config)
+        handle_device_health(config)
     elif choice == 7:
-        succeeded = handle_wired_usb(config)
+        handle_wired_usb(config)
     elif choice == 8:
-        succeeded = handle_wireless_via_usb(config)
+        handle_wireless_via_usb(config)
 
     # Options 5 and 6 are one-shot device actions (power toggle / health read) —
     # no Flutter device sync to report afterward, so skip the 3s daemon-sync +
     # `flutter devices` for both.
     if choice not in (5, 6):
         check_flutter()
-    return succeeded

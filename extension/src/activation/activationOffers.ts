@@ -1,6 +1,6 @@
 // Activation notices: the gated-notice helper, the favorites-import offer (with its
-// source watchers), the AI context default notice, and the rating prompt (shown after
-// successful uses, not at activation).
+// source watchers), and the AI context default notice. The rating prompt lives in
+// ratePrompt.ts.
 // Split out of activationHelpers.ts, which re-exports all of it.
 
 import * as vscode from "vscode";
@@ -13,20 +13,6 @@ import {
 } from "../import/favoritesImport";
 
 import { l10n } from "../i18n/l10n";
-import { getOutputChannel } from "../exec/terminalRunner";
-import {
-  shouldPromptForRating,
-  describeCountedUse,
-  loadRateState,
-  useCountAfterDeferral,
-  RATE_DISMISSED_KEY,
-  RATE_USE_COUNT_KEY,
-  RATE_DEFERRED_KEY,
-  MARKETPLACE_LISTING_URL,
-  ISSUES_URL,
-  MARKETPLACE_REVIEW_URL,
-  OPEN_VSX_REVIEW_URL,
-} from "./ratePrompt";
 
 // Gate flag so the one-time "import existing favorites" prompt does not reappear
 // once the user has answered (imported or dismissed) for this workspace.
@@ -199,95 +185,4 @@ export function registerFavoritesImportWatchers(
       }
     })
   );
-}
-
-// True while a call is counting a use or waiting on its toast. The toast stays pending
-// until the user answers, and the stored dismiss / defer state is written only then, so
-// without this a use finishing meanwhile would open a second toast. Module state, so it
-// is per window (each window has its own extension host).
-let ratePromptInFlight = false;
-
-/**
- * Counts one successful use the user started, then shows the rating toast when the
- * count reaches the threshold. Called through the run layer's use listener,
- * fire-and-forget: a use made while a toast is open is ignored (not counted), and a
- * failure here is logged and never reaches the run that triggered it.
- */
-export async function maybePromptForRating(context: vscode.ExtensionContext): Promise<void> {
-  if (ratePromptInFlight) {
-    return;
-  }
-  // Set before the first await so two uses cannot both pass the check.
-  ratePromptInFlight = true;
-  try {
-    await countUseAndPrompt(context);
-  } catch (err) {
-    getOutputChannel().appendLine(
-      `[ratePrompt] failed: ${err instanceof Error ? err.message : String(err)}`
-    );
-  } finally {
-    // Released even on failure, or one error would silence the prompt until reload.
-    ratePromptInFlight = false;
-  }
-}
-
-/**
- * The body of maybePromptForRating; call only through it, for the in-flight guard.
- *
- * Two windows share globalState but not the guard: each reads the count and writes
- * count + 1 without a lock, so two uses finishing at the same moment in different
- * windows can count once, and both windows can show a toast. Both are accepted: a
- * lost count only delays the prompt by one use, and dismissal is read first on every
- * call, so once either window stores it, neither counts nor asks again.
- */
-async function countUseAndPrompt(context: vscode.ExtensionContext): Promise<void> {
-  const gs = context.globalState;
-  const { state, writes } = loadRateState((key) => gs.get(key));
-  // Dismissed (here or by the old prompt): nothing is counted or shown again.
-  if (state.dismissed) {
-    return;
-  }
-  // One-time migration from the activation-based prompt's "remind later" state.
-  for (const [key, value] of writes) {
-    await gs.update(key, value);
-  }
-
-  const counted = { ...state, useCount: state.useCount + 1 };
-  await gs.update(RATE_USE_COUNT_KEY, counted.useCount);
-  // One line per counted use, so "why did / didn't the prompt show?" is answered
-  // from the output channel rather than by trial and error.
-  getOutputChannel().appendLine(describeCountedUse(counted));
-  if (!shouldPromptForRating(counted)) {
-    return;
-  }
-
-  const rateMarketplace = l10n("ratePrompt.rateMarketplace");
-  const rateOpenVsx = l10n("ratePrompt.rateOpenVsx");
-  const notNow = l10n("ratePrompt.notNow");
-  const never = l10n("ratePrompt.never");
-  // The URLs are parameters, not catalog text, so a translation cannot alter them.
-  // VS Code renders the message's Markdown links; clicking one does not resolve the
-  // toast and cannot be detected, so it changes no state.
-  const choice = await vscode.window.showInformationMessage(
-    l10n("ratePrompt.message", { storeUrl: MARKETPLACE_LISTING_URL, issuesUrl: ISSUES_URL }),
-    rateMarketplace,
-    rateOpenVsx,
-    notNow,
-    never
-  );
-
-  if (choice === rateMarketplace || choice === rateOpenVsx) {
-    // Rated, or at least opened the review page: never ask again.
-    await gs.update(RATE_DISMISSED_KEY, true);
-    const url = choice === rateMarketplace ? MARKETPLACE_REVIEW_URL : OPEN_VSX_REVIEW_URL;
-    void vscode.env.openExternal(vscode.Uri.parse(url));
-  } else if (choice === never) {
-    await gs.update(RATE_DISMISSED_KEY, true);
-  } else {
-    // "Not now", or the toast closed without a choice: put it off, and reset the
-    // count so the next prompt is exactly the increment away.
-    const deferrals = counted.deferrals + 1;
-    await gs.update(RATE_DEFERRED_KEY, deferrals);
-    await gs.update(RATE_USE_COUNT_KEY, useCountAfterDeferral(deferrals));
-  }
 }

@@ -792,23 +792,18 @@ of thumb: a notification with an action button stays; a pure acknowledgment goes
 The folder-watch confirmations use the auto-dismiss helper; the engine's "files
 changed — Open" alert keeps the persistent action form.
 
-### 4.1b Use-gated engagement prompts
+### 4.1b One-time engagement prompts
 
-A prompt that is not the direct answer to a user action, but appears once an accumulated threshold is reached (the rating prompt), follows these rules:
+A prompt that is not the answer to a user action (the rating prompt) follows these rules:
 
-- **Count real uses, never activations**: only a successful run the user started counts. Automatic runs (chains, triggers, run on save, watch links, branch sets, overnight and boot sequences, scheduled fires, routine members) never count; they reach the run path through the internal `saropaWorkspace.runPinAuto` command or with the use flag off. A failed or canceled run does not count, and one user action counts at most once.
-- **Four-way choice**: the toast carries one button per store to rate on, a deferral ("Not now") and a permanent opt-out ("Don’t ask again"). Dismissing the toast without choosing is treated as the deferral. Rating on either store is also permanent.
-- **A deferral resets the count** so the next prompt is a fixed number of uses later, even when the count ran past the threshold while a toast sat unanswered.
-- **Nothing is counted after a permanent choice**: once dismissed, the prompt returns before counting or showing.
-- **One toast at a time per window**: an in-memory in-flight flag is held from before the first `await` until the choice is handled, and uses made meanwhile are ignored, not counted.
-- **Links in the message are parameters**: URLs are passed as `{token}` values to `l10n()`, so a translation cannot alter them. Clicking a link in the message changes no state; only the buttons and closing the toast do.
-- **Fire-and-forget**: a failure in the prompt is logged and never affects the run that triggered it.
-- **Pure decision logic lives in a separate file** with no `vscode` import, so the thresholds, the state shape and any migration are unit-testable headlessly.
-- **Every counted use is logged**, one Output channel line with the count, the threshold and whether the prompt showed, so "why did / didn't the prompt show?" is answered from the Output channel.
+- **Shown once, ever**: a `globalState` flag is saved before the toast opens, so closing the toast or the window never brings it back. Earlier opt-outs (the 2.13.0 `saropaWorkspace.ratePrompt.dismissed` flag) are respected.
+- **No deferral, no opt-out button**: the toast carries only the affirmative actions (one button per store to rate on); closing it is the answer "no".
+- **Never blocks activation**: activation does not await the user's answer, and a failure is logged to the shared output channel instead of thrown.
+- **Names come from the manifest**: the display name, publisher and extension name are read from `package.json`, never hardcoded.
 - **All strings are externalized** through `l10n()` in `en.json`.
 - **No first-person voice** in the prompt copy; second or third person only.
 
-The rating prompt (`ratePrompt.ts` / `activationOffers.ts`) is the first instance. The bundled library scripts print the matching notice on STDERR after a successful run only, suppressible with `--no-rate-prompt` or `"rate_prompt": false` in the project file (`extension/scripts/library/_shared/saropa_rate_notice.py`).
+The rating prompt (`ratePrompt.ts`) is the first instance.
 
 ### 4.2 Name the item acted on, carry the concrete value
 

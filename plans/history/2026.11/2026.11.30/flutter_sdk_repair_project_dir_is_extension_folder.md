@@ -75,6 +75,6 @@ The direct fix is `project_dir = Path.cwd()` before any directory change. With i
 
 **Not verified**
 
-- A real run in a Flutter project (process termination, cache deletion, `flutter doctor`, `flutter pub get`, `custom_lint`, the rating notice). Tracked in [PLAN_rate_prompt_verification.md](../../../PLAN_rate_prompt_verification.md).
+- A real run in a Flutter project (process termination, cache deletion, `flutter doctor`, `flutter pub get`, `custom_lint`). Tracked in [PLAN_rate_prompt_verification.md](../../../PLAN_rate_prompt_verification.md).
 - macOS and Linux behavior.
 - `npm test`, `tsc` and builds were not run.

@@ -36,7 +36,6 @@ import { adbRunHistory } from "./exec/adbRunHistory";
 import { promptMemory } from "./exec/promptMemory";
 import { runOutputs } from "./exec/runOutputs";
 import { shortcutBadges } from "./exec/shortcutBadges";
-import { setUseListener } from "./exec/runUse";
 import { clearLastBrief } from "./exec/lastBrief";
 import { tappedShortcuts } from "./model/tappedShortcuts";
 import { registerRecipeCommands } from "./recipes/recipeCommands";
@@ -299,13 +298,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Worksp
   // it runs here rather than in the post-load tail — it must not wait on store.init().
   maybeNotifyAiContextDefaultChange(context);
 
-  // Rating prompt: counted on successful runs the user starts, never at activation.
-  // The run layer reports each such run through this listener (it cannot import the
-  // activation layer without a cycle); the prompt runs fire-and-forget so it never
-  // delays or fails the run. Cleared on dispose so a reloaded host never calls into
-  // a stale context.
-  setUseListener(() => void maybePromptForRating(context));
-  context.subscriptions.push({ dispose: () => setUseListener(undefined) });
+  // One-time rating prompt. Not awaited, so activation never waits on the user's
+  // answer; it logs its own failures, so it can never fail activation either.
+  void maybePromptForRating(context);
 
   wireShortcutRemovalCleanup(context, store);
 

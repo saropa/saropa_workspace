@@ -35,7 +35,6 @@ import {
 import { registerPinConfigCommands } from "./shortcutConfigCommands";
 import { registerPinManagementCommands } from "./shortcutManagementCommands";
 import { shortcutCommandRegistrar, ShortcutCommandRegistrar } from "./registerHelpers";
-import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 
 // Re-exported so extension.ts keeps importing the routine hooks factory from here.
 export { createRoutineHooks } from "./shortcutExecution";
@@ -244,13 +243,6 @@ function registerShortcutActionCommands(
   regShortcut("saropaWorkspace.toggleMask", (shortcut) => void toggleMask(store, shortcut));
 
   regShortcut("saropaWorkspace.runPin", (shortcut) => void runShortcutCommand(store, shortcut));
-
-  // Internal, not contributed: the same run path for runs the user did not start
-  // (chains, triggers, run on save, watch links, branch sets, overnight and boot
-  // sequences), so they never count toward the rating prompt. A separate command
-  // because regShortcut forwards only the first argument, and runPin's second
-  // argument is the tree selection, not a flag.
-  regShortcut(RUN_PIN_AUTO_COMMAND, (shortcut) => void runShortcutCommand(store, shortcut, { countUse: false }));
 
   // "Run now" — the same run path as runPin, exposed under a distinct title so a
   // scheduled shortcut's context menu reads "Run now" (firing ahead of the timer is

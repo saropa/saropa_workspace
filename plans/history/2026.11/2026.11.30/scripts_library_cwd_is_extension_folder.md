@@ -83,7 +83,7 @@ Implemented as suggested in `extension/src/exec/scriptRunner.ts`; covered by `ex
 ## Finish Report (2026-11-30)
 
 - Fix: `runLibraryScript` (`extension/src/exec/scriptRunner.ts`) reads the first workspace folder once, null-checked at its use, and passes it to `runShortcut` as the `workspaceRoot` run token through `RunShortcutOptions.extraTokens`. `planRun` merges it over the standard tokens, so the manifest's `"cwd": "$workspaceRoot"` resolves to the open project.
-- The same run also sets `SAROPA_WORKSPACE_PROJECT_FILE` (the project config file, configured location first, then an existing legacy one) for the scripts' rating opt-out.
+- The same run also sets `SAROPA_WORKSPACE_PROJECT_FILE` (the project config file, configured location first, then an existing legacy one) for the scripts' rating opt-out. Later removed together with the script rating notice.
 - Test: `extension/src/test/scriptRunner.test.ts`, "runLibraryScript runs the script in the open project folder, not the extension folder" (extension and project in separate temp folders; asserts the terminal cwd, the env var and one counted use). Audited by inspection only; not run.
 - Not verified: an installed (Marketplace) extension running a library script in a real project.
 - Related, not covered by this fix: `flutter-sdk-repair` changes directory itself to a path inside the extension. Filed as [flutter_sdk_repair_project_dir_is_extension_folder.md](flutter_sdk_repair_project_dir_is_extension_folder.md).

@@ -7,7 +7,6 @@ import { systemEvents } from "./systemEvents";
 import { IdleMonitor } from "./idleMonitor";
 import { getOutputChannel, runBlockReason, blockReasonLabel } from "./runner";
 import { hasInteractiveTokens } from "./promptTokens";
-import { RUN_PIN_AUTO_COMMAND } from "./runUse";
 import { l10n } from "../i18n/l10n";
 
 // The chain engine (WOW: recipe chaining + special events). It listens on two buses
@@ -180,13 +179,12 @@ export class ChainRunner implements vscode.Disposable {
       }
       this.lastAutoRun.set(shortcut.id, now);
       channel.appendLine(l10n("chain.firing", { name: shortcutDisplayName(shortcut), cause }));
-      // Fire-and-forget through the automatic twin of the Run command so the dependent
-      // gets the same treatment a manual run does (and fires its own completion to
-      // continue the chain) without counting as a use the user started. A throw here
-      // must not break the cascade for sibling shortcuts.
+      // Fire-and-forget through the normal Run command so the dependent gets the
+      // same treatment a manual run does (and fires its own completion to continue
+      // the chain). A throw here must not break the cascade for sibling shortcuts.
       const target = forceBackground ? toBackground(shortcut) : shortcut;
       void vscode.commands
-        .executeCommand(RUN_PIN_AUTO_COMMAND, target)
+        .executeCommand("saropaWorkspace.runPin", target)
         .then(undefined, (err: unknown) => {
           channel.appendLine(
             l10n("chain.failed", {

@@ -3146,9 +3146,7 @@
   "releaseBoard.tags.msg.exported": "Release Board: tags and rules exported.",
   "releaseBoard.projects.label.tagsRules": "Tags and rules...",
   "releaseBoard.projects.label.tagsRulesTip": "Open the editor for tags, link words, naming and severity keywords, with a preview against your open documents.",
-  "ratePrompt.message": "Finding Saropa Workspace helpful? A quick rating or review helps other developers find it, and it really motivates the people building it. Every one counts! If it could be more helpful, please raise an issue report. [View the store page]({storeUrl}) · [Report an issue]({issuesUrl})",
+  "ratePrompt.message": "Finding {name} helpful? A quick rating or review helps other developers find it, and it really motivates the people building it. Every one counts!",
   "ratePrompt.rateMarketplace": "Rate on Marketplace",
-  "ratePrompt.rateOpenVsx": "Rate on Open VSX",
-  "ratePrompt.notNow": "Not now",
-  "ratePrompt.never": "Don’t ask again"
+  "ratePrompt.rateOpenVsx": "Rate on Open VSX"
 }

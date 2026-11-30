@@ -55,10 +55,9 @@ Saropa Translate, the new translation tool, joins the Saropa Suite features. [lo
 ### Added
 - Saropa Suite Daily Report: a Saropa Translate section (strings translated, missing and failed, and any trouble) when Saropa Translate is installed.
 - Saropa Suite recipes: when Saropa Translate is installed, a "Saropa Translate" folder offers Open the translation dashboard, Show translation findings and Check translation setup. "Boot the Saropa suite" also opens the translation dashboard.
-- Bundled scripts: after a successful run, each script prints a short rating notice on its error output, never after a failure, a dry run, help or a canceled confirmation. Turn it off with `--no-rate-prompt`, or with `"rate_prompt": false` in `.saropa/saropa-workspace.json`, which the extension now keeps when it saves that file.
 
 ### Changed
-- The rating request now appears after your 2nd successful run, instead of after a number of editor starts. Only runs you start count: chains, triggers, run on save, watch links, branch sets, overnight runs, boot sequences, schedules and routine members do not, and a failed run does not either. It offers Rate on Marketplace, Rate on Open VSX, Not now and Don’t ask again, with links to the store page and the issue tracker. Not now, or closing it, asks again 10 successful runs later. Anyone who already rated or chose No Thanks is not asked again.
+- The rating request now appears once, at the first start after installing or updating, instead of after a number of editor starts, and never again once shown. It offers Rate on Marketplace and Rate on Open VSX. Anyone who already rated or chose No Thanks is not asked again.
 
 ### Fixed
 - Bundled scripts now run in the open project folder. An installed extension ran them in the script's own folder inside the extension, so tests and reports looked at the wrong folder.

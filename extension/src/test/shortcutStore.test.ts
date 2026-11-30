@@ -93,26 +93,6 @@ test("a project pin round-trips through the file across store instances", async 
   );
 });
 
-test("the scripts' rate_prompt opt-out survives a store rewrite of the project file", async () => {
-  // The library scripts read this key; the store does not, but every store write is
-  // read-then-write, so a key the reader dropped would be erased by any save.
-  nodeFs.mkdirSync(nodePath.dirname(configPath()), { recursive: true });
-  nodeFs.writeFileSync(configPath(), JSON.stringify({ version: PROJECT_SHORTCUTS_VERSION, pins: [], rate_prompt: false }));
-  const store = new ShortcutStore(fakeContext());
-  await store.init();
-  assert.equal(await store.addShortcut(asUri(Uri.joinPath(folder.uri, "src/app.ts")), "project"), true);
-  const written = readConfig() as ReturnType<typeof readConfig> & { rate_prompt?: unknown };
-  assert.ok(written.pins.some((p) => p.path === "src/app.ts"), "the rewrite happened");
-  assert.equal(written.rate_prompt, false);
-});
-
-test("a project file without rate_prompt gains no such key on a store rewrite", async () => {
-  const store = new ShortcutStore(fakeContext());
-  await store.init();
-  assert.equal(await store.addShortcut(asUri(Uri.joinPath(folder.uri, "src/app.ts")), "project"), true);
-  assert.equal("rate_prompt" in readConfig(), false);
-});
-
 test("setMasked persists the flag and clearing drops it (round-trip parity)", async () => {
   // WOW #26: masking a shortcut must survive a reload (so the screen-share guard sticks
   // across sessions), and unmasking must remove the field entirely rather than

@@ -18,7 +18,6 @@ import { runRoutine, noteActionFailure } from "./routineRunner";
 import { fenceBlock, buildCommandReport, summarizeReportBody } from "./actionReport";
 import { feedOfAction, formatSummaryLine, summarizeShellRun } from "../board/reportSummary";
 import { firstWorkspacePath, expandRecipeTokens, reportRelativePath } from "./actionTokens";
-import { recordUse } from "./runUse";
 
 // Re-exported so existing import paths keep working.
 export { firstWorkspacePath, expandRecipeTokens, reportRelativePath } from "./actionTokens";
@@ -37,26 +36,11 @@ export { setRoutineHooks, RoutineHooks } from "./routineRunner";
 // runner.ts so the file-run dispatcher stays small and these action handlers live
 // with the report-capture + summary writing they share.
 
-/**
- * Options for runShellAction beyond the action itself, carried as one object so the
- * signature does not grow a parameter per concern.
- */
-export interface ShellRunOptions {
-  // The shortcut's cross-process lock, held for a tracked (background / report) run.
-  readonly lockName?: string;
-  // True when the user started this run, so a successful run counts toward the rating
-  // prompt. Defaults to false: the Mobile Remote Control panel calls runShellAction
-  // directly and stays out unless it opts in.
-  readonly countUse?: boolean;
-}
-
 // Run a non-file shortcut (url / shell / command / macro). Returns without error for an
-// unknown/empty action so a malformed recipe cannot throw. `countUse` is true only for a
-// run the user started; each kind then counts once, where its own outcome is known.
+// unknown/empty action so a malformed recipe cannot throw.
 export async function runAction(
   shortcut: Shortcut,
-  source: RunSource = "manual",
-  countUse = false
+  source: RunSource = "manual"
 ): Promise<void> {
   const action = shortcut.action;
   if (!action) {
@@ -71,15 +55,12 @@ export async function runAction(
   const lockName = shortcut.lockName;
 
   switch (action.kind) {
-    case "url": {
-      const opened = await openUrl(action.url, name);
+    case "url":
+      await openUrl(action.url, name);
       // url / command / macro shortcuts have no tracked exit; chain off their dispatch so
       // a shortcut can still be triggered "after" an open-the-dashboard or run-a-macro shortcut.
       shortcutEvents.fireComplete(shortcut.id, "dispatched");
-      // Counted only when the host reports the URL was opened.
-      countIf(countUse && opened);
       return;
-    }
     case "command": {
       // A recipe command that writes a report (project stats, pubspec-outdated)
       // returns the file path it wrote; capture it under this shortcut so a routine
@@ -95,14 +76,13 @@ export async function runAction(
         noteActionFailure(shortcut.id);
       }
       shortcutEvents.fireComplete(shortcut.id, "dispatched");
-      countIf(countUse && ok);
       return;
     }
     case "shell":
       // runShellAction fires its own completion: a real outcome from the background /
       // report path, or a dispatch from the terminal path. Not fired here, to avoid
-      // a duplicate. It also counts the use itself, at the point its outcome is known.
-      await runShellAction(action, name, shortcut.id, { lockName, countUse });
+      // a duplicate.
+      await runShellAction(action, name, shortcut.id, lockName);
       return;
     case "macro": {
       const allStepsOk = await runMacro(action.steps ?? [], name);
@@ -112,42 +92,26 @@ export async function runAction(
         noteActionFailure(shortcut.id);
       }
       shortcutEvents.fireComplete(shortcut.id, "dispatched");
-      // A macro continues past a failed step, so it counts only when none failed.
-      countIf(countUse && allStepsOk);
       return;
     }
-    case "routine": {
+    case "routine":
       // A routine resolves and runs OTHER recipe shortcuts in sequence. The resolve +
       // single-shortcut-run logic lives in the store/command layer (which this module must
       // not import — it would cycle), so it is injected once at activation via
-      // setRoutineHooks. runRoutine fires its own aggregated completion. Members never
-      // count (the hooks run them with the use flag off); the routine counts once,
-      // and only when every member succeeded.
-      const routineOk = await runRoutine(shortcut, action.members ?? [], source);
-      countIf(countUse && routineOk);
+      // setRoutineHooks. runRoutine fires its own aggregated completion.
+      await runRoutine(shortcut, action.members ?? [], source);
       return;
-    }
     default:
       return;
   }
 }
 
-/** Reports a use when the caller's condition (user started it, and it succeeded) holds. */
-function countIf(condition: boolean): void {
-  if (condition) {
-    recordUse();
-  }
-}
-
-// Opens the URL and returns whether the host reports it opened. A missing URL is not
-// opened, so it returns false.
-async function openUrl(url: string | undefined, name: string): Promise<boolean> {
+async function openUrl(url: string | undefined, name: string): Promise<void> {
   if (!url) {
-    return false;
+    return;
   }
-  const opened = await vscode.env.openExternal(vscode.Uri.parse(url));
+  await vscode.env.openExternal(vscode.Uri.parse(url));
   vscode.window.showInformationMessage(l10n("action.opened", { name, url }));
-  return opened;
 }
 
 /** A VS Code command's outcome: whether it ran without throwing, and what it returned. */
@@ -161,7 +125,7 @@ async function runVsCommand(
   args: unknown[] | undefined,
   name: string
 ): Promise<CommandOutcome> {
-  // No command id means nothing ran, which is not a success.
+  // No command id means nothing ran, so a routine member with one reads as failed.
   if (!commandId) {
     return { ok: false, result: undefined };
   }
@@ -201,10 +165,8 @@ export async function runShellAction(
   action: { shellCommand?: string; cwd?: string; useIntegratedTerminal?: boolean; reportFile?: string; autoOpen?: boolean },
   name: string,
   pinId: string,
-  options: ShellRunOptions = {}
+  lockName?: string
 ): Promise<void> {
-  const { lockName } = options;
-  const countUse = options.countUse === true;
   const raw = action.shellCommand;
   if (!raw) {
     return;
@@ -220,7 +182,7 @@ export async function runShellAction(
       action.autoOpen === true,
       name,
       pinId,
-      options
+      lockName
     );
     return;
   }
@@ -244,8 +206,6 @@ export async function runShellAction(
     // Terminal shell run: no tracked exit, so chain off the dispatch (background
     // fires its real outcome from settle()).
     shortcutEvents.fireComplete(pinId, "dispatched");
-    // The exit of a terminal run is not tracked, so a user's run counts once sent.
-    countIf(countUse);
   } else {
     await runInBackground(
       commandLine,
@@ -256,12 +216,9 @@ export async function runShellAction(
       undefined,
       undefined,
       // A shell recipe retries by re-dispatching itself; the action carries its own
-      // command/cwd, so the kill+retry path can re-run it without a file/uri. The same
-      // options go along, so a retry of a user run still counts on success.
-      () => void runShellAction(action, name, pinId, options),
-      lockName,
-      // Counted in recordRunEnd, on a successful exit only.
-      countUse
+      // command/cwd, so the kill+retry path can re-run it without a file/uri.
+      () => void runShellAction(action, name, pinId, lockName),
+      lockName
     );
   }
 }
@@ -276,8 +233,6 @@ interface ReportRun {
   readonly code: number | null;
   readonly durationMs: number;
   readonly autoOpen: boolean;
-  // True when the user started this run; it then counts as a use on exit code 0.
-  readonly countUse: boolean;
 }
 
 // The summary line for a lint or test report, which the Release Board reads. Other reports
@@ -294,7 +249,7 @@ export function feedSummaryLine(reportPath: string, code: number | null, body: s
  * Throws on a file error; the caller logs it.
  */
 async function writeReportAndRecord(run: ReportRun): Promise<void> {
-  const { pinId, name, commandLine, body, reportPath, code, durationMs, autoOpen, countUse } = run;
+  const { pinId, name, commandLine, body, reportPath, code, durationMs, autoOpen } = run;
   const channel = getOutputChannel();
   const nodePath = await import("path");
     const fs = await import("fs/promises");
@@ -316,9 +271,6 @@ async function writeReportAndRecord(run: ReportRun): Promise<void> {
     playCue(code === 0 ? "success" : "failure");
     // Tracked outcome for the chain engine, same as the background path.
     shortcutEvents.fireComplete(pinId, code === 0 ? "success" : "failure");
-    // A report run never goes through recordRunEnd, so it counts here, where its exit
-    // code is known, and only after the report was written.
-    countIf(countUse && code === 0);
     // Badge the shortcut from the captured report body (#26, #32): the lint sweep /
     // test-trend rituals run through this report path, so this is where their
     // severity counts / test tally reach the shortcut.
@@ -342,10 +294,8 @@ async function runShellToReport(
   autoOpen: boolean,
   name: string,
   pinId: string,
-  options: ShellRunOptions
+  lockName?: string
 ): Promise<void> {
-  const { lockName } = options;
-  const countUse = options.countUse === true;
   const cp = await import("child_process");
   const nodePath = await import("path");
   const channel = getOutputChannel();
@@ -381,7 +331,7 @@ async function runShellToReport(
         runLock.release(lockName, child.pid);
       }
       try {
-        await writeReportAndRecord({ pinId, name, commandLine, body, reportPath, code, durationMs, autoOpen, countUse });
+        await writeReportAndRecord({ pinId, name, commandLine, body, reportPath, code, durationMs, autoOpen });
       } catch (err) {
         channel.appendLine(
           l10n("report.failed", { name, error: err instanceof Error ? err.message : String(err) })

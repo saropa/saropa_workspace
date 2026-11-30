@@ -2,6 +2,8 @@
 
 **Status: Closed (implemented; verification open in [PLAN_rate_prompt_verification.md](../../../PLAN_rate_prompt_verification.md))**
 
+> **Superseded (2026-11-30):** this design was replaced by a simpler behavior: one information message with Rate on Marketplace and Rate on Open VSX, shown once at the first activation after install or update, with no use counting, no deferral and no script notice. See `extension/src/activation/ratePrompt.ts` and [STYLEGUIDE.md section 4.1b](../../../guides/STYLEGUIDE.md).
+
 <!-- Open → Accepted → In Progress → Closed -->
 
 Created: 2026-11-29

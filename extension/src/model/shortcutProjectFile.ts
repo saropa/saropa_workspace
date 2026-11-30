@@ -149,7 +149,7 @@ export async function readProjectFileOn(
     // dropped — a single-set workspace stays identical to the pre-sets layout. No
     // shortcut field is ever lost. `sets` entries are sanitized so a hand-edited
     // file with a malformed set never crashes the reader.
-    const file: ProjectShortcutsFile = {
+    return {
       version: PROJECT_SHORTCUTS_VERSION,
       pins: Array.isArray(parsed.pins) ? parsed.pins : [],
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
@@ -190,14 +190,6 @@ export async function readProjectFileOn(
           ? (parsed.autoGroups as Record<string, string>)
           : {},
     };
-    // The reader rebuilds the object from known fields and every store write is
-    // read-then-write, so an unknown key would be erased on the next save. Carry the
-    // scripts' rating opt-out through, but only a real boolean, so a file without it
-    // (or with a malformed value) gains no key.
-    if (typeof parsed.rate_prompt === "boolean") {
-      file.rate_prompt = parsed.rate_prompt;
-    }
-    return file;
   } catch {
     return emptyProjectShortcutsFile();
   }

@@ -77,24 +77,6 @@ test("wrongly typed fields fall back to their defaults", async () => {
   assert.deepEqual(await readProjectFileOn(folder), emptyProjectShortcutsFile());
 });
 
-test("a boolean rate_prompt is carried through the read, so a rewrite keeps it", async () => {
-  for (const value of [false, true]) {
-    writeRaw(".saropa/saropa-workspace.json", JSON.stringify({ pins: [], rate_prompt: value }));
-    const read = await readProjectFileOn(folder);
-    assert.equal(read.rate_prompt, value);
-    await writeProjectFileOn(folder, read);
-    assert.equal(JSON.parse(fs.readFileSync(at(".saropa/saropa-workspace.json"), "utf8")).rate_prompt, value);
-  }
-});
-
-test("a missing or non-boolean rate_prompt is not carried, so the file gains no key", async () => {
-  for (const extra of [{}, { rate_prompt: "no" }, { rate_prompt: 0 }, { rate_prompt: null }]) {
-    writeRaw(".saropa/saropa-workspace.json", JSON.stringify({ pins: [], ...extra }));
-    const read = await readProjectFileOn(folder);
-    assert.equal("rate_prompt" in read, false, JSON.stringify(extra));
-  }
-});
-
 test("sets without a usable name are dropped and the rest are normalized", async () => {
   writeRaw(
     ".saropa/saropa-workspace.json",

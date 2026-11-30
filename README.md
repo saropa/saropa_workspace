@@ -53,7 +53,7 @@ Saropa Workspace maps your recurring shell scripts and critical platform configu
 * **Custom Environments:** Define runtime prefixes (`python`, `node`, `bash`), append CLI arguments, set working directories, and inject environment variables.
 * **Dynamic Tokens:** Parameterize commands with interactive placeholder tokens like `${prompt:Label}` or `${pick:a,b,c}` that cache your last chosen response.
 * **Process Handling:** Bypasses tree-view event limits with inline play buttons, displays last-run exit status flags, and offers quick force-kill commands.
-* **Bundled Scripts:** The Scripts view runs the bundled scripts (Flutter tests, device connect, reports, cleanups) in the open project folder. After a successful run each prints a short rating notice on its error output; turn it off with `--no-rate-prompt`, or with `"rate_prompt": false` in `.saropa/saropa-workspace.json`.
+* **Bundled Scripts:** The Scripts view runs the bundled scripts (Flutter tests, device connect, reports, cleanups) in the open project folder.
 
 ### ⏰ Scheduling & Workflows
 * **Automation Triggers:** Run saved scripts at designated times, repeating intervals, open events, or native cron expressions.

@@ -1,137 +1,71 @@
-/**
- * Pure rating-prompt helpers (no `vscode` import so they can be unit-tested
- * headlessly): the thresholds, the stored-state shape, the decision, the deferral
- * reset and the migration from the activation-based prompt. The VS Code toast and
- * the in-flight guard live in activationOffers.ts.
- */
+// The one-time rating prompt: a single information message, shown at the first
+// activation after an install or an update that ships it, and never again.
 
-/** Successful uses before the first prompt: the user has seen the extension work. */
-export const INITIAL_USE_THRESHOLD = 2;
+import * as vscode from "vscode";
+import { l10n } from "../i18n/l10n";
+import { getOutputChannel } from "../exec/terminalRunner";
 
-/** Further successful uses required after each "Not now" (or a closed toast). */
-export const DEFERRED_USE_INCREMENT = 10;
-
-/** globalState key: the user rated or chose "Don’t ask again"; never ask again. */
-export const RATE_DISMISSED_KEY = "saropaWorkspace.rate.dismissed";
-
-/** globalState key: successful uses counted toward the next prompt. */
-export const RATE_USE_COUNT_KEY = "saropaWorkspace.rate.useCount";
-
-/** globalState key: how many times the prompt was put off. */
-export const RATE_DEFERRED_KEY = "saropaWorkspace.rate.deferred";
+/** globalState key: the prompt was shown once, so it never shows again. */
+export const RATE_PROMPT_SHOWN_KEY = "saropaWorkspace.ratePrompt.shown";
 
 /**
- * Keys of the activation-based prompt this replaces. Read only for the migration
- * below and never written: a user who opted out there must never be asked again,
- * and one who put it off starts one deferral in.
+ * globalState key written by the 2.13.0 prompt's "Rate It" / "No Thanks". Read only:
+ * a user who already answered that prompt is never asked again.
  */
-export const LEGACY_DISMISSED_KEY = "saropaWorkspace.ratePrompt.dismissed";
-export const LEGACY_NEXT_PROMPT_AT_KEY = "saropaWorkspace.ratePrompt.nextPromptAt";
+export const RATE_PROMPT_DISMISSED_KEY = "saropaWorkspace.ratePrompt.dismissed";
 
-/** Marketplace listing page (not the review tab), linked from the toast text. */
-export const MARKETPLACE_LISTING_URL =
-  "https://marketplace.visualstudio.com/items?itemName=saropa.saropa-workspace";
-
-/** This repository's issue tracker, linked from the toast text. */
-export const ISSUES_URL = "https://github.com/saropa/saropa_workspace/issues";
+/** The package.json fields the message and the store links are built from. */
+interface ManifestIds {
+  readonly displayName: string;
+  readonly publisher: string;
+  readonly name: string;
+}
 
 /** Marketplace review tab; the fragment opens the rating form directly. */
-export const MARKETPLACE_REVIEW_URL =
-  "https://marketplace.visualstudio.com/items?itemName=saropa.saropa-workspace&ssr=false#review-details";
+export function marketplaceReviewUrl(ids: ManifestIds): string {
+  return `https://marketplace.visualstudio.com/items?itemName=${ids.publisher}.${ids.name}&ssr=false#review-details`;
+}
 
 /** Open VSX reviews page for the same extension id. */
-export const OPEN_VSX_REVIEW_URL = "https://open-vsx.org/extension/saropa/saropa-workspace/reviews";
-
-/** The stored values the prompt decision reads, after migration. */
-export interface RatePromptState {
-  /** True when the user rated or opted out; nothing is counted or shown again. */
-  readonly dismissed: boolean;
-  /** Successful uses counted so far, including the one being handled. */
-  readonly useCount: number;
-  /** How many times the prompt was put off. */
-  readonly deferrals: number;
-}
-
-/** Reads one stored value by key (globalState.get, or a test map). */
-export type StateReader = (key: string) => unknown;
-
-/** The state to start from, plus the values migration must write before counting. */
-export interface LoadedRateState {
-  readonly state: RatePromptState;
-  /** Key/value pairs to persist once; empty when nothing was migrated. */
-  readonly writes: ReadonlyArray<readonly [string, number]>;
-}
-
-/** The use count at which the prompt shows for a given number of deferrals. */
-export function useThreshold(deferrals: number): number {
-  return INITIAL_USE_THRESHOLD + deferrals * DEFERRED_USE_INCREMENT;
-}
-
-/** True when the prompt is due: not dismissed, and the count reached the threshold. */
-export function shouldPromptForRating(state: RatePromptState): boolean {
-  if (state.dismissed) {
-    return false;
-  }
-  return state.useCount >= useThreshold(state.deferrals);
+export function openVsxReviewUrl(ids: ManifestIds): string {
+  return `https://open-vsx.org/extension/${ids.publisher}/${ids.name}/reviews`;
 }
 
 /**
- * The use count to store after a deferral, so the next prompt lands exactly
- * DEFERRED_USE_INCREMENT uses later. Without this reset, a count that already ran
- * past the threshold (a toast left unanswered across reloads keeps counting) would
- * bring the prompt back early.
+ * Shows the rating prompt once, ever. Activation calls it without awaiting, so the
+ * user's answer never holds activation up; any failure is logged to the shared output
+ * channel and never reaches activation.
  */
-export function useCountAfterDeferral(newDeferrals: number): number {
-  return useThreshold(newDeferrals) - DEFERRED_USE_INCREMENT;
-}
+export async function maybePromptForRating(context: vscode.ExtensionContext): Promise<void> {
+  try {
+    const state = context.globalState;
+    // Already shown here, or answered on the 2.13.0 prompt: never ask again.
+    if (state.get(RATE_PROMPT_SHOWN_KEY) === true || state.get(RATE_PROMPT_DISMISSED_KEY) === true) {
+      return;
+    }
+    // VS Code resolves the manifest's %key% placeholders before exposing packageJSON,
+    // so displayName is the localized name, not the placeholder.
+    const ids = context.extension.packageJSON as ManifestIds;
+    // Saved before the toast opens, so closing the toast (or the window) can never
+    // bring the prompt back.
+    await state.update(RATE_PROMPT_SHOWN_KEY, true);
 
-/** A stored number, or the fallback when the value is missing or not a number. */
-function storedNumber(read: StateReader, key: string, fallback: number): number {
-  const value = read(key);
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-/**
- * Reads the stored state, migrating from the activation-based prompt:
- *  - the old dismissed flag always counts as dismissed, checked before anything
- *    else, so nobody who opted out there is asked again;
- *  - an old "remind later" threshold, while no new key exists yet, starts the user
- *    one deferral in (written back, so it applies once);
- *  - the old activation count is ignored.
- */
-export function loadRateState(read: StateReader): LoadedRateState {
-  if (read(RATE_DISMISSED_KEY) === true || read(LEGACY_DISMISSED_KEY) === true) {
-    return { state: { dismissed: true, useCount: 0, deferrals: 0 }, writes: [] };
+    const rateMarketplace = l10n("ratePrompt.rateMarketplace");
+    const rateOpenVsx = l10n("ratePrompt.rateOpenVsx");
+    const choice = await vscode.window.showInformationMessage(
+      l10n("ratePrompt.message", { name: ids.displayName }),
+      rateMarketplace,
+      rateOpenVsx
+    );
+    // Closing the toast resolves undefined: nothing to open, and the flag is already saved.
+    if (choice === rateMarketplace) {
+      await vscode.env.openExternal(vscode.Uri.parse(marketplaceReviewUrl(ids)));
+    } else if (choice === rateOpenVsx) {
+      await vscode.env.openExternal(vscode.Uri.parse(openVsxReviewUrl(ids)));
+    }
+  } catch (err) {
+    getOutputChannel().appendLine(
+      `[ratePrompt] failed: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
-  const hasNewState = [RATE_DISMISSED_KEY, RATE_USE_COUNT_KEY, RATE_DEFERRED_KEY].some(
-    (key) => read(key) !== undefined
-  );
-  if (!hasNewState && read(LEGACY_NEXT_PROMPT_AT_KEY) !== undefined) {
-    const deferrals = 1;
-    const useCount = useCountAfterDeferral(deferrals);
-    return {
-      state: { dismissed: false, useCount, deferrals },
-      writes: [
-        [RATE_DEFERRED_KEY, deferrals],
-        [RATE_USE_COUNT_KEY, useCount],
-      ],
-    };
-  }
-  return {
-    state: {
-      dismissed: false,
-      useCount: storedNumber(read, RATE_USE_COUNT_KEY, 0),
-      deferrals: storedNumber(read, RATE_DEFERRED_KEY, 0),
-    },
-    writes: [],
-  };
-}
-
-/**
- * The output-channel line for one counted use. Mirrors shouldPromptForRating so the
- * log never disagrees with what the user saw.
- */
-export function describeCountedUse(state: RatePromptState): string {
-  const shown = shouldPromptForRating(state) ? "shown" : "hidden";
-  return `[ratePrompt] use=${state.useCount} threshold=${useThreshold(state.deferrals)} prompt=${shown}`;
 }

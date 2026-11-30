@@ -59,20 +59,6 @@ try:
 except ImportError:
     show_logo = lambda: None  # noqa: E731
 
-# Rating notice from the shared folder; degrade to a no-op if it is absent (the folder
-# ships with the library, so only a copied-out script lacks it).
-try:
-    from saropa_rate_notice import add_no_rate_prompt_argument, print_rate_notice  # noqa: E402
-except ImportError:
-
-    def add_no_rate_prompt_argument(parser):
-        # Still accept the opt-out without the shared helper, so a saved command line
-        # that passes it does not fail argument parsing; hidden from --help because
-        # this copy prints no notice to turn off.
-        parser.add_argument("--no-rate-prompt", action="store_true", help=argparse.SUPPRESS)
-
-    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
-
 # ---------------------------------------------------------------------------
 # ANSI color helpers
 # ---------------------------------------------------------------------------
@@ -641,7 +627,6 @@ def main() -> int:
         action="store_true",
         help="Show additional debug output",
     )
-    add_no_rate_prompt_argument(parser)
     args: argparse.Namespace = parser.parse_args()
 
     # --- Show intro ---
@@ -692,10 +677,6 @@ def main() -> int:
     # --- Prompt to open report ---
     if filepath:
         _prompt_open_file(filepath)
-        # Success point: the report was written. Failed fetches and upgrade steps
-        # do not change the exit code, so the written report is the success signal.
-        # getattr because the no-op fallback registers no flag.
-        print_rate_notice(no_rate_prompt=getattr(args, "no_rate_prompt", False))
 
     return 0
 

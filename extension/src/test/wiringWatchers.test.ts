@@ -10,7 +10,6 @@ import {
 } from "./_stub/vscode";
 import { registrarContext } from "./registrarCheck";
 import { createFsFixture, type FsFixture } from "./fsFixture";
-import { RUN_PIN_AUTO_COMMAND } from "../exec/runUse";
 import { wireWatchers, wireFolderWatches } from "../activation/wiringWatchers";
 import type { ShortcutStore } from "../model/shortcutStore";
 import type { BranchSetBinder } from "../exec/branchSets";
@@ -142,7 +141,7 @@ test("saving a file runs the shortcuts that opted in to run on save for that fil
   __fireHostEvent("textSaved", { uri: Uri.file("/proj/src/other.js") });
   assert.deepEqual(__recordedCommands(), []);
   __fireHostEvent("textSaved", { uri: Uri.file("/proj/src/a.js") });
-  assert.deepEqual(__recordedCommands().map((c) => [c.command, (c.args[0] as Shortcut).id]), [[RUN_PIN_AUTO_COMMAND, "s1"]]);
+  assert.deepEqual(__recordedCommands().map((c) => [c.command, (c.args[0] as Shortcut).id]), [["saropaWorkspace.runPin", "s1"]]);
 });
 
 test("the folder watch wiring builds the store and engine, registers its commands and creates the Watches view", () => {

@@ -36,21 +36,6 @@ if sys.version_info < (3, 8):
 # project being organized, not this script's folder.
 from modules.organizer import organize_and_prune, unsafe_target_reason  # noqa: E402
 
-# Rating notice from the shared folder beside this script; degrade to a no-op if it is
-# absent (the folder ships with the library, so only a copied-out script lacks it).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
-try:
-    from saropa_rate_notice import add_no_rate_prompt_argument, print_rate_notice  # noqa: E402
-except ImportError:
-
-    def add_no_rate_prompt_argument(parser):
-        # Still accept the opt-out without the shared helper, so a saved command line
-        # that passes it does not fail argument parsing; hidden from --help because
-        # this copy prints no notice to turn off.
-        parser.add_argument("--no-rate-prompt", action="store_true", help=argparse.SUPPRESS)
-
-    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -80,7 +65,6 @@ def main(argv: list[str] | None = None) -> int:
             "root. Use only when you are certain the target is correct."
         ),
     )
-    add_no_rate_prompt_argument(parser)
     args = parser.parse_args(argv)
 
     # No default and no "blank means cwd/project root" fallback: a silent default
@@ -120,11 +104,6 @@ def main(argv: list[str] | None = None) -> int:
         f"\nDone. {verb} {moved} file(s), skipped {skipped} file(s), "
         f"removed {removed} empty folder(s)."
     )
-    # Success point: the folder was organized. A dry run changed nothing, so it is
-    # not a success worth a rating notice.
-    if not args.dry_run:
-        # getattr: the no-op fallback above registers no flag.
-        print_rate_notice(no_rate_prompt=getattr(args, "no_rate_prompt", False), argv=argv)
     return 0
 
 

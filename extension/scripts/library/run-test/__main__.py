@@ -40,17 +40,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Rating notice from the shared folder; degrade to a no-op if it is absent (the folder
-# ships with the library, so only a copied-out script lacks it).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
-try:
-    from saropa_rate_notice import print_rate_notice, strip_no_rate_prompt_flag  # noqa: E402
-except ImportError:
-    print_rate_notice = lambda *_args, **_kwargs: None  # noqa: E731
-    # Still strip the opt-out without the shared helper, so it is never forwarded to
-    # flutter test (which would reject it as an unknown option).
-    strip_no_rate_prompt_flag = lambda args: [a for a in args if a != "--no-rate-prompt"]  # noqa: E731
-
 # The library runner sets cwd to $workspaceRoot, so the working directory is
 # already the project root.
 PROJECT_ROOT = Path.cwd()
@@ -81,9 +70,8 @@ def _release_native_asset_lock() -> None:
 
 def main() -> int:
     # Strip empty strings: the library prompt token resolves to "" when the
-    # user presses Enter without typing, so sys.argv can contain [""]. The rating
-    # opt-out is ours, not flutter's, so it is removed before forwarding.
-    test_paths = [p for p in strip_no_rate_prompt_flag(sys.argv[1:]) if p.strip()]
+    # user presses Enter without typing, so sys.argv can contain [""].
+    test_paths = [p for p in sys.argv[1:] if p.strip()]
     if not test_paths:
         test_paths = ["test/"]
 
@@ -95,10 +83,6 @@ def main() -> int:
     print(f"+ {' '.join(cmd)}", flush=True)
 
     completed = subprocess.run(cmd, cwd=PROJECT_ROOT, check=False)
-    # Success point: the tests passed. A forwarded --help also exits 0, which
-    # print_rate_notice recognizes and skips.
-    if completed.returncode == 0:
-        print_rate_notice()
     return completed.returncode
 
 

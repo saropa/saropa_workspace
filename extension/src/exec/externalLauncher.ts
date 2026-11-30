@@ -79,15 +79,13 @@ function reportLauncherExit(
 // window is requested with administrator privileges (Windows UAC prompt). On
 // Windows, elevation spawns a fresh elevated environment, so per-shortcut env vars do
 // not propagate into an elevated window — surfaced to the user once below.
-// Returns false when the launch failed synchronously (no emulator, spawn threw), so a
-// caller that counts successful runs does not count a window that never opened.
 export async function runInExternal(
   commandLine: string,
   cwd: string,
   env: Record<string, string> | undefined,
   elevated: boolean,
   name: string
-): Promise<boolean> {
+): Promise<void> {
   const cp = await import("child_process");
   const channel = getOutputChannel();
   const shellLabel = process.platform === "win32" ? `, ${windowsShell().name}` : "";
@@ -108,7 +106,7 @@ export async function runInExternal(
     const message = err instanceof Error ? err.message : String(err);
     channel.appendLine(`\n[${name}] failed to launch external window: ${message}`);
     vscode.window.showErrorMessage(l10n("run.externalFailed", { name, error: message }));
-    return false;
+    return;
   }
 
   // Async spawn failures (ENOENT, EACCES) fire here, not as a thrown exception.
@@ -133,9 +131,6 @@ export async function runInExternal(
       l10n(elevated ? "run.externalElevatedStarted" : "run.externalStarted", { name })
     );
   }
-  // The window was requested. Asynchronous launcher failures are reported by the
-  // handlers above and are not known yet at this point.
-  return true;
 }
 
 // Windows: open a new PowerShell console window via Start-Process, running a

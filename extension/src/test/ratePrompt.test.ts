@@ -1,94 +1,88 @@
-// Tests for the pure rating-prompt logic (no VS Code dependency): the use thresholds,
-// the deferral reset, dismissal, and the migration from the activation-based prompt.
+// The one-time rating prompt, driven against the vscode stub and an in-memory
+// globalState: shown once with the flag saved before the toast, the 2.13.0 dismissed
+// flag respected, each button's store URL, and a failure that never throws.
 
-import { test } from "node:test";
+import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import type * as vscode from "vscode";
+import { __infoCalls, __setInfoAnswer, __resetInfo, __externalOpens, __resetEnv } from "./_stub/vscode";
+import type { FakeOutputChannel } from "./_stub/vscodeOutput";
+import { fakeContext } from "./_stub/context";
+import { getOutputChannel } from "../exec/terminalRunner";
 import {
-  shouldPromptForRating,
-  useThreshold,
-  useCountAfterDeferral,
-  loadRateState,
-  describeCountedUse,
-  INITIAL_USE_THRESHOLD,
-  DEFERRED_USE_INCREMENT,
-  RATE_DISMISSED_KEY,
-  RATE_USE_COUNT_KEY,
-  RATE_DEFERRED_KEY,
-  LEGACY_DISMISSED_KEY,
-  LEGACY_NEXT_PROMPT_AT_KEY,
-  type RatePromptState,
+  maybePromptForRating,
+  RATE_PROMPT_SHOWN_KEY,
+  RATE_PROMPT_DISMISSED_KEY,
 } from "../activation/ratePrompt";
 
-// A reader over a plain object, standing in for globalState.get.
-const reader = (values: Record<string, unknown>) => (key: string): unknown => values[key];
-const state = (useCount: number, deferrals = 0, dismissed = false): RatePromptState => ({ dismissed, useCount, deferrals });
+// Written out in full, so a catalog or URL change that drifts from the approved text fails here.
+const MESSAGE =
+  "Finding Saropa Workspace helpful? A quick rating or review helps other developers find it, " +
+  "and it really motivates the people building it. Every one counts!";
+const MARKETPLACE = "Rate on Marketplace";
+const OPEN_VSX = "Rate on Open VSX";
 
-test("the first prompt is due on the 2nd use, and later ones 10 uses per deferral apart", () => {
-  assert.equal(INITIAL_USE_THRESHOLD, 2);
-  assert.equal(DEFERRED_USE_INCREMENT, 10);
-  assert.equal(useThreshold(0), 2);
-  assert.equal(useThreshold(1), 12);
-  assert.equal(useThreshold(3), 32);
+let context: vscode.ExtensionContext;
+
+/** A fake context carrying the manifest fields the prompt reads. */
+function contextWithManifest(): vscode.ExtensionContext {
+  return Object.assign(fakeContext(), {
+    extension: { packageJSON: { displayName: "Saropa Workspace", publisher: "saropa", name: "saropa-workspace" } },
+  });
+}
+
+beforeEach(() => {
+  context = contextWithManifest();
+  __resetInfo();
+  __resetEnv();
 });
 
-test("no prompt after the 1st use, a prompt after the 2nd", () => {
-  assert.equal(shouldPromptForRating(state(1)), false);
-  assert.equal(shouldPromptForRating(state(2)), true);
+afterEach(() => {
+  __resetInfo();
+  __resetEnv();
 });
 
-test("a count past the threshold still prompts", () => {
-  assert.equal(shouldPromptForRating(state(7)), true);
+test("shows the message once, with the shown flag saved before the toast opens", async () => {
+  let flagWhenShown: unknown;
+  __setInfoAnswer(() => {
+    flagWhenShown = context.globalState.get(RATE_PROMPT_SHOWN_KEY);
+    return undefined;
+  });
+  await maybePromptForRating(context);
+  await maybePromptForRating(context);
+
+  assert.deepEqual(__infoCalls().map((c) => [c.message, c.buttons]), [[MESSAGE, [MARKETPLACE, OPEN_VSX]]]);
+  assert.equal(flagWhenShown, true);
+  assert.deepEqual(__externalOpens(), [], "closing the toast opens nothing");
 });
 
-test("a dismissed user is never prompted, whatever the count", () => {
-  assert.equal(shouldPromptForRating(state(999, 0, true)), false);
+test("a user who answered the 2.13.0 prompt is never asked", async () => {
+  await context.globalState.update(RATE_PROMPT_DISMISSED_KEY, true);
+  await maybePromptForRating(context);
+  assert.equal(__infoCalls().length, 0);
 });
 
-test("after a deferral the count resets so the next prompt is exactly 10 uses later", () => {
-  const reset = useCountAfterDeferral(1);
-  assert.equal(reset, 2);
-  assert.equal(shouldPromptForRating(state(reset + 9, 1)), false, "9 uses later is too early");
-  assert.equal(shouldPromptForRating(state(reset + 10, 1)), true, "the 10th following use prompts");
-  // The reset holds for later deferrals too: 10 uses after each.
-  assert.equal(useThreshold(2) - useCountAfterDeferral(2), DEFERRED_USE_INCREMENT);
+test("each button opens that store's review page for this extension", async () => {
+  const cases: Array<[string, string]> = [
+    [MARKETPLACE, "https://marketplace.visualstudio.com/items?itemName=saropa.saropa-workspace&ssr=false#review-details"],
+    [OPEN_VSX, "https://open-vsx.org/extension/saropa/saropa-workspace/reviews"],
+  ];
+  for (const [button, url] of cases) {
+    context = contextWithManifest();
+    __resetEnv();
+    __setInfoAnswer(() => button);
+    await maybePromptForRating(context);
+    assert.deepEqual(__externalOpens(), [url], button);
+  }
 });
 
-test("a fresh install starts at zero with nothing to migrate", () => {
-  assert.deepEqual(loadRateState(reader({})), { state: state(0), writes: [] });
-});
-
-test("stored counts are read back, and a non-number reads as zero", () => {
-  assert.deepEqual(loadRateState(reader({ [RATE_USE_COUNT_KEY]: 5, [RATE_DEFERRED_KEY]: 1 })).state, state(5, 1));
-  assert.deepEqual(loadRateState(reader({ [RATE_USE_COUNT_KEY]: "5", [RATE_DEFERRED_KEY]: null })).state, state(0, 0));
-});
-
-test("the new dismissed flag means dismissed", () => {
-  assert.equal(loadRateState(reader({ [RATE_DISMISSED_KEY]: true })).state.dismissed, true);
-});
-
-test("the old prompt's dismissed flag means dismissed, even beside new keys, and migrates nothing", () => {
-  const loaded = loadRateState(reader({ [LEGACY_DISMISSED_KEY]: true, [LEGACY_NEXT_PROMPT_AT_KEY]: 40, [RATE_USE_COUNT_KEY]: 9 }));
-  assert.equal(loaded.state.dismissed, true);
-  assert.deepEqual(loaded.writes, []);
-});
-
-test("the old prompt's remind-later threshold starts the user one deferral in, written once", () => {
-  const loaded = loadRateState(reader({ [LEGACY_NEXT_PROMPT_AT_KEY]: 25, "saropaWorkspace.ratePrompt.activationCount": 10 }));
-  assert.deepEqual(loaded.state, state(2, 1));
-  assert.deepEqual(loaded.writes, [[RATE_DEFERRED_KEY, 1], [RATE_USE_COUNT_KEY, 2]]);
-});
-
-test("the remind-later migration does not run again once a new key exists", () => {
-  const loaded = loadRateState(reader({ [LEGACY_NEXT_PROMPT_AT_KEY]: 25, [RATE_USE_COUNT_KEY]: 4, [RATE_DEFERRED_KEY]: 1 }));
-  assert.deepEqual(loaded.state, state(4, 1));
-  assert.deepEqual(loaded.writes, []);
-});
-
-test("the old activation count alone is ignored", () => {
-  assert.deepEqual(loadRateState(reader({ "saropaWorkspace.ratePrompt.activationCount": 50 })), { state: state(0), writes: [] });
-});
-
-test("the log line names the count, the threshold and whether the prompt shows", () => {
-  assert.equal(describeCountedUse(state(1)), "[ratePrompt] use=1 threshold=2 prompt=hidden");
-  assert.equal(describeCountedUse(state(12, 1)), "[ratePrompt] use=12 threshold=12 prompt=shown");
+test("a failure is logged and never throws", async () => {
+  const channel = getOutputChannel() as unknown as FakeOutputChannel;
+  channel.clear();
+  const failing = Object.assign(contextWithManifest(), {
+    globalState: { get: () => undefined, update: () => Promise.reject(new Error("disk full")) },
+  });
+  await assert.doesNotReject(maybePromptForRating(failing));
+  assert.equal(__infoCalls().length, 0);
+  assert.ok(channel.lines.some((line) => line.includes("[ratePrompt] failed: disk full")));
 });

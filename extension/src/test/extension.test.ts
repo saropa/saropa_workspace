@@ -9,11 +9,8 @@ import * as nodePath from "node:path";
 import {
   Uri, __registeredCommands, __setConfig, __resetConfig, __resetHosts, __resetInfo, __resetWarnings, __resetHandlers,
   __resetWebviewPanels, __resetRecordedCommands, __recordedCommands, __treeViews, __providerRegistrations, __fileWatchers,
-  __statusBarItems, __resetOpenedDocuments, __externalOpens, __infoMessages,
+  __statusBarItems, __resetOpenedDocuments,
 } from "./_stub/vscode";
-import { settle as settleUntil } from "./settle";
-import { RATE_USE_COUNT_KEY, RATE_DEFERRED_KEY } from "../activation/ratePrompt";
-import { l10n } from "../i18n/l10n";
 import { registrarContext, captureRegistrations, duplicateIds, declaredCommandIds } from "./registrarCheck";
 import { createFsFixture, type FsFixture } from "./fsFixture";
 import { activate, deactivate, type WorkspaceApi } from "../extension";
@@ -98,7 +95,6 @@ test("the commands registered beyond the declared ones are the internal ones tha
     "saropaWorkspace.recipe.versionCheck",
     "saropaWorkspace.releaseBoard.editorLinks.openDocument",
     "saropaWorkspace.releaseBoard.editorLinks.pick",
-    "saropaWorkspace.runPinAuto",
     "saropaWorkspace.runPinOnFile",
     "saropaWorkspace.scheduleRecipe",
   ]);
@@ -171,38 +167,6 @@ test("removing a shortcut by any route clears its remembered values and captured
   await settle();
   assert.equal(promptMemory.has(shortcut.id), false);
   assert.equal(runOutputs.latest(shortcut.id), undefined);
-});
-
-test("activation alone never counts a use or shows the rating prompt", () => {
-  assert.equal(context.globalState.get(RATE_USE_COUNT_KEY), undefined);
-  assert.equal(context.globalState.get("saropaWorkspace.ratePrompt.activationCount"), undefined);
-  assert.equal(__infoMessages().some((m) => m.startsWith("Finding Saropa Workspace helpful?")), false);
-});
-
-test("runs the user starts count toward the rating prompt and an automatic run does not", async () => {
-  // Url shortcuts: the run completes once the host reports the URL opened, with no
-  // process to wait on. Distinct ids, so the repeat-invocation guard never applies.
-  const url = (tag: string): { id: string; scope: string; path: string; action: { kind: string; url: string } } => ({
-    id: `rate-${tag}`, scope: "project", path: "", action: { kind: "url", url: `https://rate.test/${tag}` },
-  });
-  const opened = (tag: string): boolean => __externalOpens().includes(`https://rate.test/${tag}`);
-
-  await run("runPin", url("a"));
-  await settleUntil(() => opened("a") && context.globalState.get(RATE_USE_COUNT_KEY) === 1);
-  await run("runPinAuto", url("b"));
-  await settleUntil(() => opened("b"));
-  await run("runPin", url("c"));
-  await settleUntil(() => opened("c") && context.globalState.get(RATE_DEFERRED_KEY) === 1);
-
-  // The 2nd counted use (c) prompted; the stub closes the toast, which defers it and
-  // resets the count. Had the automatic run counted, b would have prompted instead and
-  // c would have left the count at 3.
-  const prompt = l10n("ratePrompt.message", {
-    storeUrl: "https://marketplace.visualstudio.com/items?itemName=saropa.saropa-workspace",
-    issuesUrl: "https://github.com/saropa/saropa_workspace/issues",
-  });
-  assert.equal(__infoMessages().filter((m) => m === prompt).length, 1);
-  assert.equal(context.globalState.get(RATE_USE_COUNT_KEY), 2);
 });
 
 test("deactivating does nothing, and disposing every subscription releases every file watcher", () => {
