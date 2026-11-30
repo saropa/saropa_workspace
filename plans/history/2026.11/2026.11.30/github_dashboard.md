@@ -1,6 +1,6 @@
 # Plan: HubGrid — a watched-repos dashboard panel
 
-Status: implemented (changelog entry under 2.8.0). Built differently from the first draft in four places, recorded under "Built differently" at the end.
+Status: implemented (changelog entry under 2.8.0; follow-up fixes under Unreleased, see the finish report). Tests not run; manual F5 and screen-reader checks pending. Built differently from the first draft in four places, recorded under "Built differently" at the end.
 
 ## Why this replaces the original draft
 
@@ -158,3 +158,25 @@ that already exists.
 - Opening one row marks only that item seen. `FolderWatchStore.markSeen(id, key)` was added because `clearUnseen(id)` clears the whole watch, which would mark siblings the user never looked at.
 - The engine did not record rate-limit state (only an output-channel line). It now records each repo watch's last scan error (`getRepoScanError`), fires `onDidScanRepo` after every repo scan, and exposes `refreshRepoWatches()` (the Refresh button). The banner reads the scan error; a leading 403 or 429 selects the rate-limit wording. `reconcileWatchers` stayed private.
 - Registration is in `folderWatchCommands.ts`, which `activation/wiringWatchers.ts` already calls, so no wiring file changed. Data shaping lives in `views/hubGridData.ts` (no vscode import, unit tested).
+
+## Finish report
+
+Implemented in commit `82a8ee1a`, with follow-up fixes in commit `64d6b5c2`.
+
+### Follow-up fixes
+
+- Rate-limit banner: a refused request carries the retry time GitHub reports, and the banner shows it on a 12-hour clock. Without a reported time the banner keeps the plain wording.
+- Empty state and row status icons: watched repos with nothing cached show the general empty message with the add-watch button; a filtered repo not yet polled successfully is not reported as having nothing open; rows show an issue, pull request or draft icon beside the text label.
+- Grid keyboard focus: the table is focusable with a visible focus ring and `aria-activedescendant`, the same item stays selected and focus is kept across repaints, and keys aimed at controls or modifier chords are ignored.
+
+### Verification
+
+- Type check: exit 0.
+- Tests: not run.
+- Manual F5 check: pending.
+- Screen-reader check: pending.
+
+### Known behavior
+
+- `j`, `k` and the arrow keys do nothing while a button has focus.
+- The general empty message shows when nothing is cached for any repo, even if the selected repo has not been polled yet.
