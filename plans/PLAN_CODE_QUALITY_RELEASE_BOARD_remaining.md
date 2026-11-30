@@ -149,7 +149,7 @@ D1 and D2 are closed (Phase 0 only before release, extractions A and B as two co
 
 ## 7. Leftovers folded from the deferred file
 
-Source: `plans/deferred/20261027_release_board_leftovers.md` (status 2026-10-27). Folded here as open items; nothing in this section is started.
+Source: `plans/history/2026.11/2026.11.30/release_board_leftovers.md` (status 2026-10-27). Folded here as open items; nothing in this section is started.
 
 Code, actionable:
 

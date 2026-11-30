@@ -1,8 +1,8 @@
 # Plan: Release Board redesign (calm, editable, visual)
 
-Status: delivered, with deferred items noted below. Phases 1–8 delivered. Org 1, 2 and 3 delivered (Org 3 group heading menu — Rename, Emoji, Color, Merge with…, New tag from this group, Back to automatic — built with unit tests, commits f53f7f0 and a0a0c2d). Deferred by owner: phase 9 section 19 items 6 and 7; item 8 (tag pills in hover cards — native title tooltips cannot hold them); Org 4 title-signal and front-matter `needs` inputs.
-Mockup: [PLAN_RELEASE_BOARD_REDESIGN_mockup.html](PLAN_RELEASE_BOARD_REDESIGN_mockup.html) (open it in a browser; tabs Gantt, the default (decisions 18 and 21), Board and Future; menus open on click, two are shown open; "Hand off…" in any row menu or the Project actions menu opens the hand-off drawer of section 16).
-Base plan: [PLAN_RELEASE_BOARD_v2.md](PLAN_RELEASE_BOARD_v2.md). Leftovers: [deferred/20261027_release_board_leftovers.md](deferred/20261027_release_board_leftovers.md).
+Status: delivered, with deferred items noted below. Phases 1–8 delivered. Org 1, 2 and 3 delivered (Org 3 group heading menu — Rename, Emoji, Color, Merge with…, New tag from this group, Back to automatic — built with unit tests, commits f53f7f0 and a0a0c2d). Deferred by owner: phase 9 section 19 items 6 and 7; item 8 (tag pills in hover cards — native title tooltips cannot hold them); Org 4 title-signal and front-matter `needs` inputs. Those owner-deferred items remain unbuilt. Sections 20 and 21 are delivered (section 21 shipped in 2.9.0, commit 358e0c1). No owner test run after the section 20 fixes is recorded.
+Mockup: [plan_release_board_redesign_mockup.html](plan_release_board_redesign_mockup.html) (open it in a browser; tabs Gantt, the default (decisions 18 and 21), Board and Future; menus open on click, two are shown open; "Hand off…" in any row menu or the Project actions menu opens the hand-off drawer of section 16).
+Base plan: [PLAN_RELEASE_BOARD_v2.md](../../../PLAN_RELEASE_BOARD_v2.md). Leftovers (superseded): [release_board_leftovers.md](release_board_leftovers.md).
 
 ## 1. Owner feedback (2026-10-30)
 
@@ -218,7 +218,7 @@ Phase 1 count-paren scope (decision 15), found by grep of `extension/src` and `e
 - Section headings and other counts with parentheses, all in `extension/src/i18n/locales/en.json`: line 1369 (`routine.summary.needsAttention`), line 1621 (`brief.needsAttention`), line 1980 (`releaseBoard.polish.squares`, a sentence, not a pill), line 2415 (`releaseBoard.future.outsideHeading`), line 2443 (`releaseBoard.future.handAll`).
 - Other locale files were not checked. They hold translated wording, so the owner's translation pipeline updates them.
 - Board tab markup: the Board tab (`boardHtmlFuture.ts:40`) has no count.
-- Mockup `plans/PLAN_RELEASE_BOARD_REDESIGN_mockup.html`: no parentheses or square brackets wrap a count in visible text. The Future tab uses a space and a pill (line 264).
+- Mockup `plans/history/2026.11/2026.11.30/plan_release_board_redesign_mockup.html`: no parentheses or square brackets wrap a count in visible text. The Future tab uses a space and a pill (line 264).
 
 ## 14. Risks
 
@@ -313,7 +313,7 @@ Fit with settled rules: the board itself never calls an AI and no light is compu
 | 8 | No stable id. The page sends a list index; if the board re-renders, the request is dropped with "press again". | `extension/src/views/boardPanelActions.ts:161-170`, `extension/src/views/boardPanel.ts:52-55` |
 | 9 | Paths are project-relative with no project root, so with several projects an agent opened in one folder cannot find another project's file. | `extension/src/board/handToChat.ts:33` |
 | 10 | Document text is not fenced. A title goes raw into the prompt, while the Future research prompt flattens and fences its text. Two different injection rules. | `extension/src/board/handToChat.ts:116`, `:168` vs `extension/src/board/futureResearch.ts:55-85` |
-| 11 | "Open chat" only focuses a chat panel; it is never given the text, so the owner still pastes by hand. Cursor command ids are guesses; a report says it opens a new Claude Code session. | `extension/src/board/handAgent.ts:1-4`, `:12-17`; `plans/deferred/20261027_release_board_leftovers.md:7-8` |
+| 11 | "Open chat" only focuses a chat panel; it is never given the text, so the owner still pastes by hand. Cursor command ids are guesses; a report says it opens a new Claude Code session. | `extension/src/board/handAgent.ts:1-4`, `:12-17`; `plans/history/2026.11/2026.11.30/release_board_leftovers.md:7-8` |
 | 12 | Feedback through a toast with buttons that disappears. | `extension/src/commands/boardHandToChat.ts:114-123` |
 | 13 | Future tab "Hand all to chat" copies one prompt per document with a modal confirm each: ten documents, ten modals. | `extension/src/commands/boardFutureResearch.ts:68-75` |
 | 14 | No way back. The board cannot read an AI's answer, except the Future "Research: ready" line. | `extension/src/board/futureResearch.ts:79-85` |
@@ -382,7 +382,7 @@ What the extension can do today, with its `engines.vscode` of `^1.74.0` (`extens
 | **Run in terminal**: opens a VS Code terminal in the project and runs a command template from one setting, default `claude "Read .saropa/handoff/{id}.md and action it."`; the owner can change it to another CLI | Yes, by editing the template | Works now (`window.createTerminal`, `sendText`); the `claude "<prompt>"` form starts an interactive session with that first message |
 | **Built-in VS Code chat, prefilled**: `workbench.action.chat.open` with a query argument | Copilot Chat only | Whether the owner's VS Code accepts a query argument for this command is unknown; it depends on the installed VS Code version. Fallback: open it and keep the text on the clipboard, as today |
 | **Claude Code VS Code panel, prefilled** | Claude Code only | Whether any Claude Code extension command accepts prompt text is unknown. Fallback: focus it (`claude-vscode.focus`, as today) with the text on the clipboard |
-| **Cursor chat** | Cursor only | Command ids unverified (`plans/deferred/20261027_release_board_leftovers.md:7`). Same fallback |
+| **Cursor chat** | Cursor only | Command ids unverified (`plans/history/2026.11/2026.11.30/release_board_leftovers.md:7`). Same fallback |
 | **Agent tool server** (an MCP server or VS Code language-model tool that lets an agent read the board and submit a patch itself) | Most agents speak MCP | Not built. The VS Code tool API needs a newer engine than `^1.74.0`. Deferred, decision 36 (`plans/deferred/DEFERRED_AGENT_DIRECT_CONNECTION.md`) |
 
 Recommendation: Copy (the referral command), Copy full text and Save to file are the core; they need no vendor. Run in terminal is the one "open in agent" action, vendor-neutral through its template. Panel prefill is best effort with the clipboard fallback. The six Hand to chat settings shrink to two: the terminal command template and the copy mode (referral command by default, or full text), since the budget setting is gone (decisions 30 and 34).
@@ -559,7 +559,7 @@ Note on "The board does not start anything": calling Chat Explorer's `activate()
 
 ## 18. Auto-organization (design, 2026-10-30; decisions 44 and 45)
 
-Status: decided 2026-10-30 (decisions 46 to 52, recorded in 18.10). Not built yet; build order in section 13.
+Status: decided 2026-10-30 (decisions 46 to 52, recorded in 18.10). Built since (see the status line at the top and the delivered notes below for what is not).
 
 Goal: the board is useful from 5 documents to 2,000 across deep folder trees. Everything automatic is deterministic (same files, same result, whatever the scan order), explained by a tooltip, configurable from the UI (decision 45) and overridable by hand. Settled rules kept: no AI in the board (section 2), red only for blockers (decision 2), one color signal per card, two pills per row, links are proposals until accepted (decision 44.6), new links are `Needs:` lines (decision 7), saves apply at once with Undo (decision 6), minimal chrome (decisions 20 and 22).
 
@@ -907,7 +907,7 @@ Page script: the render run (fixtures a-d) is recorded in the hotfix report. The
 
 ## 21. Severity tab layout redesign (owner, 2026-11-20)
 
-Status: design only. Mockup at `D:\tmp\severity_tab_mockup.html` (static, dark and light toggle, collapsed and one-open states; its script was syntax-checked but the page was not rendered in a browser). No source changes yet; build starts when the owner approves the mockup.
+Status: built (commit 358e0c1, shipped in 2.9.0; style guide rule 4.18). The design below is kept as written before the build. Its mockup was at `D:\tmp\severity_tab_mockup.html`.
 
 ### Problem
 

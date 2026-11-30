@@ -1,6 +1,6 @@
 # Deferred: direct agent connection to the Release Board
 
-Status: deferred, not built (owner decision 36, 2026-10-30, in `plans/PLAN_RELEASE_BOARD_REDESIGN.md`, section 16).
+Status: deferred, not built (owner decision 36, 2026-10-30, in `plans/history/2026.11/2026.11.30/plan_release_board_redesign.md`, section 16).
 
 ## What it is
 

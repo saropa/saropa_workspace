@@ -349,7 +349,7 @@ _Status checked 2026-10-27 against `git log` and the tree. Extension version 2.3
 
 - **Plan:** `PLAN_RELEASE_BOARD_v2.md` (its header still says "planned"; the board is built and released).
 - **Shipped:** per-project GO / NO-GO / UNVERIFIED light; Future tab for deferred and blocked work with research flag and hand-off to chat; dependencies, tidy and since-last feeds; six read-only checks; build/test/lint marks read from the daily reports; chosen project folders and a Settings button; own tab group with remembered position; Hand to chat names the prompt and can open the chat tool you choose; layout rework (row menus, folds, narrow layout, no-rule section, In progress); open documents beside the board; severity set by hand with Back to automatic; checkbox to stop opening at start-up; editable severity keywords and phrases.
-- **Open:** `plans/deferred/20261027_release_board_leftovers.md` (needs a real VS Code window check, Cursor chat command names, "Hand to chat opens a new Claude Code" report).
+- **Open:** `plans/PLAN_CODE_QUALITY_RELEASE_BOARD_remaining.md` section 7, folded from `plans/history/2026.11/2026.11.30/release_board_leftovers.md` (needs a real VS Code window check, Cursor chat command names, "Hand to chat opens a new Claude Code" report).
 - **Design filed, not built:** `plans/deferred/20261027_board_phone_access_design.md` (read-only board on a phone over the local network).
 - **Archived designs:** `plans/history/2026.10/` (Future tab, recipes/scripts/dashboard integration).
 

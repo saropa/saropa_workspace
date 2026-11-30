@@ -1,7 +1,7 @@
 # Plan: Release Board opens as an overwhelming flat list
 
 Status: research done 2026-11-02. Nothing below is decided. Owner decisions are listed in section 7, each with a recommendation.
-Related: [PLAN_RELEASE_BOARD_REDESIGN.md](PLAN_RELEASE_BOARD_REDESIGN.md) (decisions 18, 20, 21, 24, 44, 47 and section 18.3.2), [PLAN_RELEASE_BOARD_v2.md](PLAN_RELEASE_BOARD_v2.md).
+Related: [plan_release_board_redesign.md](history/2026.11/2026.11.30/plan_release_board_redesign.md) (decisions 18, 20, 21, 24, 44, 47 and section 18.3.2), [PLAN_RELEASE_BOARD_v2.md](PLAN_RELEASE_BOARD_v2.md).
 
 ## Decisions (owner, 2026-11-02)
 

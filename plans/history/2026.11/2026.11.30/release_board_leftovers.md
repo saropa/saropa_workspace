@@ -1,6 +1,6 @@
 # Release Board: items left after the 2.2.0 upgrade
 
-Status 2026-10-27. Everything else for this upgrade is merged. These are the open items.
+Status 2026-10-27. Everything else for this upgrade is merged. These are the open items. Superseded, not finished: the items were folded into `plans/PLAN_CODE_QUALITY_RELEASE_BOARD_remaining.md` section 7, which now tracks them.
 
 ## Needs a person
 - Check the board in one real VS Code window: theme contrast, real git status, quick picks, confirm dialogs.
