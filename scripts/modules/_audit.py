@@ -3,8 +3,9 @@
 Read-only pre-publish audit: the gate a full publish must pass.
 
 Checks the version/changelog agreement, the absence of empty changelog stubs,
-the Overview intro, pinned [log] link and saropa.com link on the cut version,
-the saropa.com links of older entries (warning only), i18n key coverage for
+the Overview intro and saropa.com link on the cut version, that no link in either
+changelog file leaves https://saropa.com/developers, the saropa.com links of
+older entries (warning only), i18n key coverage for
 both catalogs (manifest %key% and runtime l10n('key')), and the translated
 locale files (through the extension's own locale verifier).
 
@@ -69,7 +70,7 @@ def _banned_terms_found() -> list[str]:
         description = json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("description", "")
         hits += _banned_terms_in_text("package.json description", description)
     return hits
-from modules._changelog_links import stale_site_link_problems
+from modules._changelog_links import foreign_link_problems, stale_site_link_problems
 from modules._version_changelog import (
     changelog_overview_coverage,
     changelog_overview_problems,
@@ -192,8 +193,8 @@ def run_audit(mode: str, *, check_translations: bool = True) -> int:
     else:
         success("No empty CHANGELOG sections.")
 
-    # 3) Overview intro + [log] and saropa.com links on the cut version (strict only;
-    #    until [Unreleased] is cut the pinned tag can't be known).
+    # 3) Overview intro and saropa.com link on the cut version (strict only;
+    #    until [Unreleased] is cut the release anchor can't be known).
     if strict and top and not has_unreleased_section(ROOT_CHANGELOG):
         problems = changelog_overview_problems(ROOT_CHANGELOG, top)
         if problems:
@@ -201,10 +202,20 @@ def run_audit(mode: str, *, check_translations: bool = True) -> int:
                 error(p)
             failures += len(problems)
         else:
-            success(f"[{top}] Overview intro, [log] link and saropa.com link valid.")
+            success(f"[{top}] Overview intro and saropa.com link valid.")
         coverage_warning = changelog_overview_coverage(ROOT_CHANGELOG, top)
         if coverage_warning:
             warn(coverage_warning)
+
+    # Links leaving the developers address. Blocking in every mode: unlike the
+    # version anchors below, the VERSION step cannot rewrite these.
+    foreign = foreign_link_problems(ROOT_CHANGELOG) + foreign_link_problems(ROOT_CHANGELOG_HISTORY)
+    if foreign:
+        for problem in foreign:
+            error(problem)
+        failures += len(foreign)
+    else:
+        success("All changelog links are under saropa.com/developers.")
 
     # Older entries' saropa.com links (they move when a new major ships). A warning,
     # not a failure: the VERSION step runs after this audit and rewrites them, so

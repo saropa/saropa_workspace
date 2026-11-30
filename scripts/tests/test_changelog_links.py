@@ -24,25 +24,22 @@ if _SCRIPTS_DIR not in sys.path:
 
 from modules import _version_changelog as vc  # noqa: E402
 from modules._changelog_links import (  # noqa: E402
+    foreign_link_problems,
     saropa_release_url,
     stale_site_link_problems,
     sync_release_links,
 )
 from modules._timing import StepTimer  # noqa: E402
-from modules._utils import GITHUB_REPO, SAROPA_CHANGELOG_URL  # noqa: E402
-
-
-def _log(tag: str) -> str:
-    return f"[log](https://github.com/{GITHUB_REPO}/blob/{tag}/CHANGELOG.md)"
+from modules._utils import SAROPA_CHANGELOG_URL  # noqa: E402
 
 
 def _site(suffix: str) -> str:
     return f"[saropa.com]({SAROPA_CHANGELOG_URL}{suffix})"
 
 
-def _entry(heading: str, tag: str, suffix: str) -> str:
+def _entry(heading: str, suffix: str) -> str:
     """One release section with an overview line and one bullet."""
-    return f"## [{heading}]\n\nSummary. {_log(tag)} · {_site(suffix)}\n\n### Changed\n- Item.\n\n"
+    return f"## [{heading}]\n\nSummary. {_site(suffix)}\n\n### Changed\n- Item.\n\n"
 
 
 class _TempFiles(unittest.TestCase):
@@ -66,40 +63,65 @@ class ReleaseUrlTest(unittest.TestCase):
 
 
 class SyncLinksTest(_TempFiles):
-    def test_new_major_moves_older_entries_and_keeps_their_log_tags(self) -> None:
-        self.write(self.root, _entry("3.0.0", "v3.0.0", "#v3-0-0") + _entry("2.1.0", "main", "#v2-1-0"))
-        self.assertTrue(sync_release_links(self.root, "3.0.0", released="3.0.0"))
+    def test_new_major_moves_older_entries(self) -> None:
+        self.write(self.root, _entry("3.0.0", "#v3-0-0") + _entry("2.1.0", "#v2-1-0"))
+        self.assertTrue(sync_release_links(self.root, "3.0.0"))
         text = self.read(self.root)
         self.assertIn(_site("2.x/#v2-1-0"), text)
         self.assertIn(_site("#v3-0-0"), text)
-        # Only the released entry's [log] link is repinned.
-        self.assertIn(_log("main"), text)
 
     def test_links_below_the_overview_and_line_endings_are_left_alone(self) -> None:
-        bullet = f"- Quoting {_log('vX.Y.Z')} here.\n"
-        text = (_entry("2.0.0", "vX.Y.Z", "#vX-Y-Z") + bullet).replace("\n", "\r\n")
+        bullet = f"- Quoting {_site('#vX-Y-Z')} here.\n"
+        text = (_entry("2.0.0", "#vX-Y-Z") + bullet).replace("\n", "\r\n")
         self.write(self.root, text)
-        sync_release_links(self.root, "2.0.0", released="2.0.0")
+        sync_release_links(self.root, "2.0.0")
         result = self.read(self.root)
         self.assertIn(bullet.strip(), result)
         self.assertEqual(result.count("\r\n"), text.count("\r\n"))
         self.assertIn(_site("#v2-0-0"), result)
 
     def test_correct_file_is_not_rewritten(self) -> None:
-        self.write(self.root, _entry("2.0.0", "v2.0.0", "#v2-0-0"))
-        self.assertFalse(sync_release_links(self.root, "2.0.0", released="2.0.0"))
+        self.write(self.root, _entry("2.0.0", "#v2-0-0"))
+        self.assertFalse(sync_release_links(self.root, "2.0.0"))
         self.assertFalse(sync_release_links(self.history, "2.0.0"))
 
 
 class DetectionTest(_TempFiles):
     def test_stale_and_missing_links_are_reported_once_each(self) -> None:
-        missing = f"## [1.9.0]\n\nSummary. {_log('v1.9.0')}\n"
-        self.write(self.root, _entry("3.0.0", "v3.0.0", "#v3-0-0") + _entry("2.1.0", "v2.1.0", "#v2-1-0") + missing)
+        missing = "## [1.9.0]\n\nSummary.\n"
+        self.write(self.root, _entry("3.0.0", "#v3-0-0") + _entry("2.1.0", "#v2-1-0") + missing)
         problems = stale_site_link_problems(self.root, "3.0.0")
         self.assertEqual(len(problems), 2)
         self.assertIn("[2.1.0]", problems[0])
         self.assertIn("[1.9.0]", problems[1])
         self.assertEqual(len(stale_site_link_problems(self.root, "3.0.0", skip="2.1.0")), 1)
+
+
+class ForeignLinkTest(_TempFiles):
+    def test_every_link_form_outside_the_developers_address_is_reported(self) -> None:
+        bad = (
+            "[a](https://github.com/x/y)",
+            "[b](./package.json)",
+            "[c]: https://semver.org/",
+            "<https://saropa.com>",
+            '<a href="docs/x.md">d</a>',
+            "Mail mailto://someone@example.com now.",
+            "[e](https://saropa.com/developers-other/)",
+        )
+        self.write(self.root, "\n".join(bad) + "\n")
+        problems = foreign_link_problems(self.root)
+        self.assertEqual(len(problems), len(bad))
+        self.assertIn("CHANGELOG.md:1 ", problems[0])
+
+    def test_developers_links_and_inline_code_pass(self) -> None:
+        good = (
+            _site("1.x/#v1-0-0"),
+            "<https://saropa.com/developers/>",
+            "Read https://saropa.com/developers.",
+            "Use `[name](relative-path)` or `Live at: (https://\\S+)`.",
+        )
+        self.write(self.root, "\n".join(good) + "\n")
+        self.assertEqual(foreign_link_problems(self.root), [])
 
 
 class ResolveVersionTest(_TempFiles):
@@ -116,24 +138,29 @@ class ResolveVersionTest(_TempFiles):
         with patch.multiple(vc, **patches):
             return vc.resolve_version(StepTimer())
 
-    def test_unreleased_rename_rewrites_both_links(self) -> None:
-        self.write(self.root, _entry("Unreleased", "vX.Y.Z", "#vX-Y-Z") + _entry("2.12.0", "v2.12.0", "#v2-12-0"))
+    def test_unreleased_rename_rewrites_the_link(self) -> None:
+        self.write(self.root, _entry("Unreleased", "#vX-Y-Z") + _entry("2.12.0", "#v2-12-0"))
         self.assertEqual(self.resolve("2.13.0"), "2.13.0")
         text = self.read(self.root)
-        self.assertIn(f"{_log('v2.13.0')} · {_site('#v2-13-0')}", text)
-        self.assertIn(f"{_log('v2.12.0')} · {_site('#v2-12-0')}", text)
+        self.assertIn(_site("#v2-13-0"), text)
+        self.assertIn(_site("#v2-12-0"), text)
 
-    def test_tag_clash_bump_moves_both_links_to_the_new_version(self) -> None:
-        self.write(self.root, _entry("2.13.0", "v2.13.0", "#v2-13-0"))
+    def test_tag_clash_bump_moves_the_link_to_the_new_version(self) -> None:
+        self.write(self.root, _entry("2.13.0", "#v2-13-0"))
         self.assertEqual(self.resolve("2.13.0", taken_tags=("2.13.0",)), "2.13.1")
-        self.assertIn(f"{_log('v2.13.1')} · {_site('#v2-13-1')}", self.read(self.root))
+        self.assertIn(_site("#v2-13-1"), self.read(self.root))
 
     def test_new_major_rewrites_root_and_history(self) -> None:
-        self.write(self.root, _entry("Unreleased", "vX.Y.Z", "#vX-Y-Z") + _entry("2.12.0", "v2.12.0", "#v2-12-0"))
-        self.write(self.history, _entry("2.0.0", "v2.0.0", "#v2-0-0"))
+        self.write(self.root, _entry("Unreleased", "#vX-Y-Z") + _entry("2.12.0", "#v2-12-0"))
+        self.write(self.history, _entry("2.0.0", "#v2-0-0"))
         self.assertEqual(self.resolve("3.0.0"), "3.0.0")
         self.assertIn(_site("2.x/#v2-12-0"), self.read(self.root))
         self.assertIn(_site("2.x/#v2-0-0"), self.read(self.history))
+
+    def test_foreign_link_in_history_stops_the_publish(self) -> None:
+        self.write(self.root, _entry("2.13.0", "#v2-13-0"))
+        self.write(self.history, "[log](https://github.com/x/y)\n")
+        self.assertIsNone(self.resolve("2.13.0"))
 
     def test_released_entry_without_links_stops_the_publish(self) -> None:
         self.write(self.root, "## [Unreleased]\n\nSummary only.\n\n### Changed\n- Item.\n")

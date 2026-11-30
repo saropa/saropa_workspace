@@ -1,12 +1,131 @@
 # Changelog Archive
 
-This archive is for older versions. For current changes see [CHANGELOG.md](./CHANGELOG.md).
+This archive is for older versions. For current changes see [CHANGELOG.md](https://saropa.com/developers/saropa-workspace/changelog/).
+
+---
+
+## [1.9.0]
+
+Publish-script hardening and automation — the release tool now recovers from a diverged `origin/main` on its own, runs unattended for agents and CI, and can report its results as machine-readable JSON. Nothing user-visible in the extension itself changed. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-0)
+
+### Changed
+
+- The publish script now validates `--json-file` paths at startup — a missing parent directory is caught before the run begins rather than failing silently at the end after all steps have completed.
+- The publish script now supports `--json-schema` to emit the JSON result schema and exit, so agents can validate their parsing logic without running a real publish.
+- Added subprocess-level tests for `--json-file` and `--json-schema`.
+- The publish script's stash/rebase/pop sequence now sleeps for a configurable number of seconds (default 3, `--rebase-debounce`) between the rebase completing and the stash pop, giving VS Code's file watcher time to settle before the working tree returns to its final state. Previously the intermediate rebase states caused false-positive churn in the file explorer (e.g. archived bug files briefly appearing as new). A rebase or stash-pop failure now leaves the working tree untouched and prints the exact recovery command (`git rebase --continue`/`--abort`, or `git stash drop`) instead of a bare failure message, and a `git fetch` failure is surfaced as a warning rather than silently comparing against a stale `origin/main`. This step also now writes a `.saropa-sync.json` coordination marker (git-ignored) naming the current stage while a sync is in progress, for a future watcher-side integration to consume; nothing reads it yet.
+- The publish script now supports `--headless` mode for agent and CI use. All interactive prompts (mode menu, version prompt, PAT entry, failure handling, local install) are bypassed when `--headless --mode <mode>` is passed. Version defaults to the auto-computed value (override with `--version`), PATs must be pre-set as env vars, and step failures follow the `--on-failure` policy (`abort` | `ignore` | `retry`). The retry policy now gives each step its own single-retry budget (a step that retried and then succeeded no longer causes the next step to escalate straight to abort on its first failure), and `--on-failure=ignore` can no longer skip past a failed Git sync or a failed release commit/tag/push — those leave the repository in a state that is never safe to build on top of, so they always abort.
+- The publish script now supports `--json` for machine-readable output. When passed, the logo, headers, and subprocess stdout/stderr are suppressed and a single JSON object is emitted to stdout at exit containing the mode, version, exit code, step timing (name, duration, pass/fail per step), and (for full publishes) store URLs. Useful for agents and CI dashboards that need to parse results programmatically.
+- The `publish-existing` mode now records a full structured result (version, timing, exit code) for `--json` output. Previously it fell back to a minimal dict without timing data.
+- The publish script now supports `--json-file <path>` to write the JSON result to a file at exit. Unlike `--json`, this does not suppress terminal output, so an agent or CI job can watch colored logs in real time while still capturing machine-readable results. Can be combined with `--json` for both stdout and file output.
+- Added automated tests for the publish pipeline covering `StepTimer.to_dict()`, `_record_result` structure, `_run_publish_existing` result recording, and headless abort-policy behavior.
+
+---
+
+## [1.8.0]
+
+Leaner UI, smarter activation, and a batch of reliability fixes — the toolbar is decluttered, the right-click menu is faster, case-insensitive filesystems finally work everywhere, and background runs no longer hoard memory. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-8-0)
+
+### Changed
+
+- `Add to Project Shortcuts` is now a top-level entry on the Explorer right-click menu instead of being nested inside the `Workspace Shortcut` submenu, cutting the common "pin this file" action from three clicks to one. The submenu still holds it alongside the less-common actions (Add to Global Shortcuts, etc.) for parity with the editor context menu.
+- The Shortcuts view title bar shows only Filter and Refresh inline now (down from up to six icons at once), matching VS Code's guidance to keep two to three actions in the title bar. `Run Any Shortcut`, `Open Schedule`, and the branch-visibility toggle moved into the `...` overflow menu; nothing was removed, only relocated.
+- Extension activation is now prioritized by need: workspaces with a shortcuts file (`.saropa/saropa-workspace.json` or the legacy `.vscode/saropa-workspace.json`) activate first via `workspaceContains`; workspaces without one activate later via `onStartupFinished`, after higher-priority extensions have loaded. Combined with auto-generated `onView`/`onCommand` events, this gives VS Code maximum flexibility to order extension loading without breaking global scheduled shortcuts or custom config-dir setups.
+- A background run's in-memory output capture (used for the completion toast, lint/test badge parsing, extract-and-copy, and "Diff Last Two Runs") is now capped at 1MB — the first 512KB plus the last 512KB, with a marker over the dropped middle — instead of growing without bound for the life of the run. A long-lived watch task or dev server that prints megabytes of output over hours no longer grows the extension host's memory unbounded; the Output channel itself still shows the full, untruncated stream live.
+
+### Fixed
+
+- Folder-relative path derivation (used when adding a shortcut, tagging a recipe, focus mode, and monorepo package-manager detection) no longer fails when a workspace folder's URI and a resolved file's URI disagree on casing — case-insensitive filesystems on Windows (NTFS) and macOS (HFS+/APFS) allow that, and the previous exact-case comparison would treat the file as outside its folder. Case sensitivity is now detected at runtime by probing the filesystem (not assumed from `process.platform`), so case-sensitive APFS volumes on macOS and case-insensitive ext4 on Linux are handled correctly. The path text shown or stored always keeps its original casing.
+- Changing the configured shortcuts folder now recreates its file watchers at most once per burst of settings-change events, and only when the resolved folder actually changed — a settings-sync round-trip or a same-value write no longer tears down and rebuilds the watchers (briefly dropping watch coverage) for nothing.
+- Ecosystem-aware auto-pin seeding at first activation no longer triggers one extra full rescan on top of the rescans its own config writes already trigger.
+- The one-time "AI context default changed" notice no longer fires on fresh installs — only on upgrades where the old default actually applied.
+- The Settings panel's revert-on-failed-save now restores the exact value a control held before that save attempt (a snapshot taken up front), rather than re-reading the configuration at failure time — the two could disagree if another change to the same setting landed while the failed save was in flight. The revert message is also skipped entirely if the panel was closed before the save finished, instead of posting into a webview that no longer exists.
+- Removing a shortcut by any path (expiry sweep, file deletion, or set deletion — not just the explicit "unpin" command) now cleans up all per-shortcut tracking data: remembered prompt values, captured run output, lint/test badges, and routine briefs. Previously these maps leaked entries for the removed shortcut's id, and prompted values (persisted in workspace state) survived reloads indefinitely.
+
+---
+
+## [1.7.0]
+
+Hardening pass on the bug-sweep fixes — stale defaults, missing guards, keybinding collisions — plus ecosystem-aware auto-pins and a proper "run selected shortcut" command. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-7-0)
+
+### Fixed
+
+- Added the `Run Selected Shortcut` command (resolves the Shortcuts view's current selection and runs it directly), bound to `Ctrl+Alt+R` when the Shortcuts view is focused. `Run Shortcut…` (the QuickPick over every shortcut) is now bound to `Ctrl+Shift+R` globally, so both commands are reachable.
+- Pin-running keybindings (`Run Top Pin 1-5`, `Run Any Pinned Script`, `Focus Pins View`) no longer fire while typing in the editor or terminal — they now require neither to have focus.
+- `Run Top Pin 1-5` moved from `Ctrl+Alt+1..5` to `Ctrl+Shift+1..5` to avoid colliding with `AltGr+1..5` on European keyboard layouts.
+- The AI-context recipe check in `aiContextRecipes.ts` now falls back to disabled when the setting is unset, matching the manifest default, instead of assuming it is on.
+- Glob-pattern matching in the workspace hygiene scan now uses the shared `globToRegex` helper instead of a second, inline implementation that could drift from it.
+- Byte-size formatting no longer shows `NaN` or `Infinity` for malformed or out-of-range inputs; it now falls back to a safe default.
+- Removed the hardcoded `flutter.dance` default from the shortcut store's project-file groups — non-Flutter projects no longer see it.
+- Package-manager detection now walks up parent directories to find the nearest lockfile, so it correctly identifies the package manager for projects inside a monorepo.
+
+### Added
+
+- `runSelectedShortcut` command to run whichever shortcut is currently selected in the tree.
+- Ecosystem-aware auto-pin seeding at first activation, recognizing Flutter, Django, Cargo, and Go projects in addition to the existing defaults.
+- A one-time notice on upgrade informing users that the `aiContext.enabled` default is changing to off.
+
+---
+
+## [1.6.13]
+
+Thirteen bug fixes in one pass — package-manager detection, accessibility, i18n, sensible defaults, and cleanup of duplicated code across the board. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-13)
+
+### Fixed
+
+- A corrupt legacy `.vscode/saropa-workspace.json` no longer crashes activation — the migration step that reads it now skips a file it cannot parse (logging why) and continues checking the other known config locations, instead of throwing.
+- "Run nearest script" now detects the project's actual package manager (pnpm, yarn, bun, or npm) from its lockfile instead of always running `npm run`, so the launched command matches what the project actually uses.
+- The Launcher panel no longer rescans the project file list on every single file save in the workspace — rapid saves now coalesce into one rescan, cutting needless disk activity while you work.
+- Changing the configured shortcuts folder at runtime now re-registers the config-file watcher for the new location instead of only watching the folders known at startup, so hand edits to the new folder's `saropa-workspace.json` trigger a refresh without a reload.
+- Removing a shortcut now also clears its watch-cooldown and repeat-invocation-guard timestamps, instead of leaving them in memory for the rest of the session — long-running windows with frequent shortcut churn no longer accumulate stale entries.
+- The Suite daily report now writes through the workspace filesystem API instead of Node's raw `fs`, so it saves correctly under Remote SSH, WSL, Containers, and Live Share. Locking a file now shows an explanatory message on a remote or virtual filesystem, where the OS read-only attribute cannot be toggled from here, instead of silently failing.
+- Shortcuts tree rows now announce their live state (running, stopping, waiting on a dependency, paused, missing, not yet opened) to screen readers, the separator row announces as "Separator" instead of forty dashes, and the Launcher panel's right-click menu now identifies itself as a menu with proper item roles to assistive technology.
+- Default auto-pin patterns and project file groups no longer assume a Dart/Flutter project — auto-pins now look for `package.json`, `README.md`, `Makefile`, and `.env.example`, and the project files "Project" group drops the Dart-only entries; the Flutter-only `Android`/`iOS`/`Web` groups are removed. Non-Dart projects now get useful results out of the box.
+- The AI-context feature (scanning `.claude`, `.cline/tasks`, and similar chat-transcript folders) now defaults to off, so the extension never reads potentially sensitive session history without the user explicitly turning it on.
+- The Shortcut Expiry submenu no longer carries the "(Time-Bomb)" label — it reads "Shortcut Expiry".
+- File-size badges, the note size shown after saving, and the size-limit shown when setting a metric threshold now report a decimal for two- and three-digit KB/MB/GB values (e.g. "20.0 KB" instead of "20 KB") — four near-identical byte-formatting functions were consolidated into one, and this one rounds consistently with the process monitor and project-stats report, which already formatted this way.
+
+### Added
+
+- Default keybindings for the top 5 pinned shortcuts (`Ctrl+Alt+1`-`Ctrl+Alt+5`, `Cmd+Alt+1`-`Cmd+Alt+5` on macOS), adding the active file as a shortcut (`Ctrl+Alt+A`), focusing the Shortcuts view (`Ctrl+Alt+S`), and running any shortcut via quick pick (`Ctrl+Alt+R`) — previously only Peek (`Alt+P`) had a default binding.
+
+---
+
+## [1.6.12]
+
+Closes the remaining path where a stray Enter could relaunch a script, and adds a backstop against any repeat launch of the same shortcut. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-12)
+
+### Fixed
+
+- Macro shell steps now also focus their terminal on launch (the same fix as 1.6.11, extended to `actionRunner.ts`'s shell-step terminal)
+- A repeat launch of the same shortcut within half a second of the first is now ignored, guarding against any other focus-stealing path producing the same symptom
+
+---
+
+## [1.6.11]
+
+Stray Enter no longer relaunches your script. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-11)
+
+### Fixed
+
+- Terminal now receives focus when a script launches, preventing an accidental Enter in the tree view from re-triggering the shortcut
+
+---
+
+## [1.6.10]
+
+Pinned Windows scripts and executable files can now be run directly without extra interpreter setup. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-10)
+
+### Fixed
+
+- **Batch files and other Windows executables are recognized as runnable** — a freshly pinned `.bat`, `.cmd`, `.exe`, or `.com` file with no configured interpreter and no shebang is now offered as a run target instead of falling back to open-the-file, since the shell executes these directly without an interpreter prefix.
+- **Configure Run panel's empty-command hint no longer says "opens the file"** for those same batch/executable file types — it now says the file runs directly, matching what actually happens when the command box is left blank.
 
 ---
 
 ## [1.6.9]
 
-Fixes a bug where running a script "in an external window" would show the launched toast but never actually open a window. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.9/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-9)
+Fixes a bug where running a script "in an external window" would show the launched toast but never actually open a window. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-9)
 
 ### Fixed
 
@@ -16,7 +135,7 @@ Fixes a bug where running a script "in an external window" would show the launch
 
 ## [1.6.8]
 
-This release adds standard dialog keyboard shortcuts, auto-generated names, and content-based tag suggestions to the Customize panel. The Launcher now includes a recent-workspaces quick-pick when no folder is open. Bug fixes address webview disposable leaks, unclosed stderr streams during failed process spawns, and silently swallowed PowerShell errors. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.8/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-8)
+This release adds standard dialog keyboard shortcuts, auto-generated names, and content-based tag suggestions to the Customize panel. The Launcher now includes a recent-workspaces quick-pick when no folder is open. Bug fixes address webview disposable leaks, unclosed stderr streams during failed process spawns, and silently swallowed PowerShell errors. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-8)
 
 ### Improved
 
@@ -40,7 +159,7 @@ This release adds standard dialog keyboard shortcuts, auto-generated names, and 
 
 ## [1.6.7]
 
-Upgrades the daily routine experience with the visual Saropa Morning Brief and smarter standup digests that highlight actionable project growth over automated noise. Background runs are now quieter by default, and new settings allow power users to disable start-up notifications entirely. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.7/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-7)
+Upgrades the daily routine experience with the visual Saropa Morning Brief and smarter standup digests that highlight actionable project growth over automated noise. Background runs are now quieter by default, and new settings allow power users to disable start-up notifications entirely. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-7)
 
 ### Added
 
@@ -72,7 +191,7 @@ Upgrades the daily routine experience with the visual Saropa Morning Brief and s
 
 ## [1.6.6]
 
-Quickly share notes in plain text, Markdown links, or rich HTML, and enjoy a cleaner, keyboard-navigable Launcher context menu with organized submenus. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.6/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-6)
+Quickly share notes in plain text, Markdown links, or rich HTML, and enjoy a cleaner, keyboard-navigable Launcher context menu with organized submenus. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-6)
 
 ### Added
 
@@ -92,7 +211,7 @@ Quickly share notes in plain text, Markdown links, or rich HTML, and enjoy a cle
 
 ## [1.6.5]
 
-Manage all your extension preferences in one place with a dedicated Settings panel, and give your shortcut names a cleaner look with optional title-casing. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.5/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-5)
+Manage all your extension preferences in one place with a dedicated Settings panel, and give your shortcut names a cleaner look with optional title-casing. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-5)
 
 
 ### Added
@@ -105,7 +224,7 @@ Manage all your extension preferences in one place with a dedicated Settings pan
 
 ## [1.6.4]
 
-The Launcher panel now has a Notes pane, sortable pane headers, and a smarter schedule status-bar indicator with configurable lead time. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.4/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-4)
+The Launcher panel now has a Notes pane, sortable pane headers, and a smarter schedule status-bar indicator with configurable lead time. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-4)
 
 ### Added
 
@@ -129,7 +248,7 @@ The Launcher panel now has a Notes pane, sortable pane headers, and a smarter sc
 
 ## [1.6.3]
 
-The Launcher panel gets a usability overhaul with new section visibility toggle chips, a convenient one-click reset button to restore hidden panes, and a smoother startup experience with a new loading indicator. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.3/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-3)
+The Launcher panel gets a usability overhaul with new section visibility toggle chips, a convenient one-click reset button to restore hidden panes, and a smoother startup experience with a new loading indicator. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-3)
 
 ### Added
 
@@ -146,7 +265,7 @@ The Launcher panel gets a usability overhaul with new section visibility toggle 
 
 ## [1.6.2]
 
-A brand new Notes view in the sidebar lets you manage project-scoped and global markdown notes, and collapsed launcher sections have been streamlined into a cleaner segmented bar that peeks titles on hover. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.2/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-2)
+A brand new Notes view in the sidebar lets you manage project-scoped and global markdown notes, and collapsed launcher sections have been streamlined into a cleaner segmented bar that peeks titles on hover. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-2)
 
 ### Added
 
@@ -166,7 +285,7 @@ A brand new Notes view in the sidebar lets you manage project-scoped and global 
 
 ## [1.6.1]
 
-The bottom-panel tab is now called "Saropa Workspace" to match the extension, complete with a new subtitle and a command palette entry so you can still easily find it by searching for "launcher". [log](https://github.com/saropa/saropa_workspace/blob/v1.6.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-1)
+The bottom-panel tab is now called "Saropa Workspace" to match the extension, complete with a new subtitle and a command palette entry so you can still easily find it by searching for "launcher". [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-1)
 
 ### Changed
 
@@ -181,7 +300,7 @@ The bottom-panel tab is now called "Saropa Workspace" to match the extension, co
 
 ## [1.6.0]
 
-**Overview** — The project config moves from `.vscode` to `.saropa` (migrated automatically), collapsed launcher sections fold into a draggable pill strip, daily routines can be enabled in one batch from a new quick-setup wizard, and the right-click menu is reorganized into submenus so it fits on screen. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-0)
+**Overview** — The project config moves from `.vscode` to `.saropa` (migrated automatically), collapsed launcher sections fold into a draggable pill strip, daily routines can be enabled in one batch from a new quick-setup wizard, and the right-click menu is reorganized into submenus so it fits on screen. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-0)
 
 ### Added
 
@@ -210,7 +329,7 @@ The bottom-panel tab is now called "Saropa Workspace" to match the extension, co
 
 ## [1.5.27]
 
-**Overview** — Sweep runs now show green and red trend deltas so you can immediately see if your codebase is getting cleaner or messier, multi-root workspaces clearly label which folder owns each shortcut, and external terminals now default to modern PowerShell 7+. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.27/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-27)
+**Overview** — Sweep runs now show green and red trend deltas so you can immediately see if your codebase is getting cleaner or messier, multi-root workspaces clearly label which folder owns each shortcut, and external terminals now default to modern PowerShell 7+. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-27)
 
 ### Added
 
@@ -227,7 +346,7 @@ The bottom-panel tab is now called "Saropa Workspace" to match the extension, co
 
 ## [1.5.26]
 
-**Overview** — The number badge on the sidebar icon is gone for good. It could show a count of shortcuts you had not opened yet, or of new files across your watches, but on the icon it was just a bare number with nothing saying what it counted — and clicking the icon never cleared it, because opening the sidebar does not open a shortcut or read a changed file. Counts now live on the row that names them ("Deploy 1"), where they mean something, and a shortcut you have not used yet still carries a dot until you open or run it. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.26/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-26)
+**Overview** — The number badge on the sidebar icon is gone for good. It could show a count of shortcuts you had not opened yet, or of new files across your watches, but on the icon it was just a bare number with nothing saying what it counted — and clicking the icon never cleared it, because opening the sidebar does not open a shortcut or read a changed file. Counts now live on the row that names them ("Deploy 1"), where they mean something, and a shortcut you have not used yet still carries a dot until you open or run it. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-26)
 
 ### Removed
 
@@ -237,7 +356,7 @@ The bottom-panel tab is now called "Saropa Workspace" to match the extension, co
 
 ## [1.5.25]
 
-**Overview** — Your morning report now tells you whether it needs you. It opens with a verdict — all clear, or the things that need attention — followed by one line per check, and the raw output moves out of the way instead of filling the page. A new Build status check leads it off, so a build that broke overnight is the first thing you see. Each check states its finding in one line at the top — commits, changed files, uncommitted work — and the raw output moves out of the way instead of filling the page. And a routine that can no longer find one of its steps now says so, instead of quietly reporting a clean morning.  [log](https://github.com/saropa/saropa_workspace/blob/v1.5.25/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-25)
+**Overview** — Your morning report now tells you whether it needs you. It opens with a verdict — all clear, or the things that need attention — followed by one line per check, and the raw output moves out of the way instead of filling the page. A new Build status check leads it off, so a build that broke overnight is the first thing you see. Each check states its finding in one line at the top — commits, changed files, uncommitted work — and the raw output moves out of the way instead of filling the page. And a routine that can no longer find one of its steps now says so, instead of quietly reporting a clean morning.  [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-25)
 
 ### Added
 
@@ -289,7 +408,7 @@ The bottom-panel tab is now called "Saropa Workspace" to match the extension, co
 
 ## [1.5.24]
 
-Add folder safeguards to the organize script folder. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.24/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-24)
+Add folder safeguards to the organize script folder. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-24)
 
 ### Fixed
 
@@ -299,7 +418,7 @@ Add folder safeguards to the organize script folder. [log](https://github.com/sa
 
 ## [1.5.23]
 
-Browse and run your bundled scripts directly from the new sidebar or Launcher panel, complete with smart warnings if you're missing a required tool and polished button styles. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.23/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-23)
+Browse and run your bundled scripts directly from the new sidebar or Launcher panel, complete with smart warnings if you're missing a required tool and polished button styles. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-23)
 
 ### Added
 
@@ -315,7 +434,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.22]
 
-**Overview** — One report for your whole day across the Saropa tools. "View Suite Daily Report" shows what ran, what failed, and what the other installed Saropa extensions (Log Capture, Lints, Drift Advisor) saw today and yesterday — all read from your machine, nothing sent anywhere. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.22/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-22)
+**Overview** — One report for your whole day across the Saropa tools. "View Suite Daily Report" shows what ran, what failed, and what the other installed Saropa extensions (Log Capture, Lints, Drift Advisor) saw today and yesterday — all read from your machine, nothing sent anywhere. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-22)
 
 ### Added
 
@@ -338,7 +457,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.21]
 
-**Overview** — The "you've opened this file a lot, want a shortcut?" prompt used to fire while you were just flipping between files during normal work. Now it counts a file at most once every half hour, needs more opens before it asks, and lets you shut off a whole file type ("Ignore .dart") straight from the prompt. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.21/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-21)
+**Overview** — The "you've opened this file a lot, want a shortcut?" prompt used to fire while you were just flipping between files during normal work. Now it counts a file at most once every half hour, needs more opens before it asks, and lets you shut off a whole file type ("Ignore .dart") straight from the prompt. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-21)
 
 ### Added
 
@@ -354,7 +473,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.20]
 
-**Overview** — A morning routine used to fling open a tab for every check it ran and keep the one summary that ties them together closed. Now it opens exactly one document: the summary, with a link to each check's report. The "next scheduled run" item in the status bar also stops being a dead end — click it to open that report, change the time, run it now, turn the schedule off, or hide the item for good. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.20/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-20)
+**Overview** — A morning routine used to fling open a tab for every check it ran and keep the one summary that ties them together closed. Now it opens exactly one document: the summary, with a link to each check's report. The "next scheduled run" item in the status bar also stops being a dead end — click it to open that report, change the time, run it now, turn the schedule off, or hide the item for good. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-20)
 
 ### Added
 
@@ -372,7 +491,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.19]
 
-**Overview** — Running a second script while an earlier one was still busy used to type its command straight into that first script's terminal instead of opening its own. Every run now opens its own fresh terminal tab, so scripts running at the same time — or the same script run twice in a row — never collide. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.19/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-19)
+**Overview** — Running a second script while an earlier one was still busy used to type its command straight into that first script's terminal instead of opening its own. Every run now opens its own fresh terminal tab, so scripts running at the same time — or the same script run twice in a row — never collide. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-19)
 
 ### Fixed
 
@@ -382,7 +501,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.18]
 
-**Overview** — In the Saropa Launcher, a project file card now shows its Open icon even while the card is collapsed, so you can open the file in one click without expanding it first — the same one-click Open the files in My shortcuts already had. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.18/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-18)
+**Overview** — In the Saropa Launcher, a project file card now shows its Open icon even while the card is collapsed, so you can open the file in one click without expanding it first — the same one-click Open the files in My shortcuts already had. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-18)
 
 ### Changed
 
@@ -397,7 +516,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.17]
 
-**Overview** — The number badge on the sidebar icon (the count of shortcuts you had not opened yet) is gone. Opening the sidebar does not "use" a shortcut, so the number would not clear when you clicked the icon, and on its own it never said what it was counting. The small dot next to a shortcut you have not opened or run yet stays — it marks the exact rows without needing an aggregate number. Daily reports also read far better now: command output is shown in proper code blocks instead of running together, the morning routine's summary links straight to each report it ran, and a pubspec project gets a dependency-freshness report that lists only the packages that are actually out of date. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.17/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-17)
+**Overview** — The number badge on the sidebar icon (the count of shortcuts you had not opened yet) is gone. Opening the sidebar does not "use" a shortcut, so the number would not clear when you clicked the icon, and on its own it never said what it was counting. The small dot next to a shortcut you have not opened or run yet stays — it marks the exact rows without needing an aggregate number. Daily reports also read far better now: command output is shown in proper code blocks instead of running together, the morning routine's summary links straight to each report it ran, and a pubspec project gets a dependency-freshness report that lists only the packages that are actually out of date. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-17)
 
 ### Added
 
@@ -418,7 +537,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.16]
 
-**Overview** — Right-click a script shortcut and choose "Duplicate with Argument" to make a second copy that runs the same file with a different argument — the new item is named after the original with the argument added (for example "setup_arb_translate.py -o"), and you can rename it. The sidebar count badge for unused shortcuts now clears to zero once you have opened or run every shortcut. Comment and separator rows are no longer counted, so a divider in your list can no longer leave the badge stuck on a number you could never clear. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.16/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-16)
+**Overview** — Right-click a script shortcut and choose "Duplicate with Argument" to make a second copy that runs the same file with a different argument — the new item is named after the original with the argument added (for example "setup_arb_translate.py -o"), and you can rename it. The sidebar count badge for unused shortcuts now clears to zero once you have opened or run every shortcut. Comment and separator rows are no longer counted, so a divider in your list can no longer leave the badge stuck on a number you could never clear. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-16)
 
 ### Added
 
@@ -432,7 +551,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.15]
 
-**Overview** — Python shortcuts configured with the Unix `python3` name now run on Windows instead of failing with "Python was not found." [log](https://github.com/saropa/saropa_workspace/blob/v1.5.15/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-15)
+**Overview** — Python shortcuts configured with the Unix `python3` name now run on Windows instead of failing with "Python was not found." [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-15)
 
 ### Fixed
 
@@ -442,7 +561,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.14]
 
-**Overview** — A brand new Schedule dashboard keeps track of your automated runs (and catches up on missed ones), plus you can now pin one-click shortcuts to your essential project websites. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.14/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-14)
+**Overview** — A brand new Schedule dashboard keeps track of your automated runs (and catches up on missed ones), plus you can now pin one-click shortcuts to your essential project websites. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-14)
 
 ### Added
 
@@ -457,7 +576,7 @@ Browse and run your bundled scripts directly from the new sidebar or Launcher pa
 
 ## [1.5.13]
 
-The Sunrise project stats recipe no longer hangs, and every dated report is now filed in a per-day folder named with the date. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.13/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-13)
+The Sunrise project stats recipe no longer hangs, and every dated report is now filed in a per-day folder named with the date. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-13)
 
 ### Changed
 
@@ -471,7 +590,7 @@ The Sunrise project stats recipe no longer hangs, and every dated report is now 
 
 ## [1.5.12]
 
-Documentation catch-up so the README reflects the launcher and Project Files work from recent releases, plus the Watches view now lists only the watches that belong to the project you have open. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.12/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-12)
+Documentation catch-up so the README reflects the launcher and Project Files work from recent releases, plus the Watches view now lists only the watches that belong to the project you have open. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-12)
 
 ### Changed
 
@@ -492,7 +611,7 @@ Documentation catch-up so the README reflects the launcher and Project Files wor
 
 ## [1.5.11]
 
-Each launcher pane now carries its own icon and shrinks to just its header when you fold it, the search box is simpler with the shortcut count tucked inside it, and cards drop the kind pill for a tooltip. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.11/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-11)
+Each launcher pane now carries its own icon and shrinks to just its header when you fold it, the search box is simpler with the shortcut count tucked inside it, and cards drop the kind pill for a tooltip. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-11)
 
 ### Changed
 
@@ -508,7 +627,7 @@ Each launcher pane now carries its own icon and shrinks to just its header when 
 
 ## [1.5.10]
 
-Watch alerts now tell you how many files are new and how many changed, instead of a vague "new or changed". [log](https://github.com/saropa/saropa_workspace/blob/v1.5.10/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-10)
+Watch alerts now tell you how many files are new and how many changed, instead of a vague "new or changed". [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-10)
 
 ### Changed
 
@@ -518,7 +637,7 @@ Watch alerts now tell you how many files are new and how many changed, instead o
 
 ## [1.5.9]
 
-The launcher's header counts are now click-to-filter chips, the header reads as one line, and each shortcut card leads with Run or Open depending on the file. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.9/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-9)
+The launcher's header counts are now click-to-filter chips, the header reads as one line, and each shortcut card leads with Run or Open depending on the file. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-9)
 
 ### Added
 - **The Saropa Launcher header counts are now one-tap filters.** Each count in the header — shortcuts, scheduled, watches, project files — is a chip you can click to narrow the board to just that section; click it again to clear. The filter combines with the search box, and the active chip stays highlighted.
@@ -533,7 +652,7 @@ The launcher's header counts are now click-to-filter chips, the header reads as 
 
 ## [1.5.8]
 
-The Project Files view now reaches into platform subfolders and groups what it finds by area. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.8/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-8)
+The Project Files view now reaches into platform subfolders and groups what it finds by area. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-8)
 
 ### Added
 
@@ -557,7 +676,7 @@ The Project Files view now reaches into platform subfolders and groups what it f
 
 ## [1.5.7]
 
-The launcher now shows your watches and project files too, has more breathing room, and lets you pin or schedule a recommended recipe straight from its card. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.7/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-7)
+The launcher now shows your watches and project files too, has more breathing room, and lets you pin or schedule a recommended recipe straight from its card. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-7)
 
 ### Added
 
@@ -582,7 +701,7 @@ The launcher now shows your watches and project files too, has more breathing ro
 
 ## [1.5.6]
 
-The expanded launcher card is tidier: one Run button instead of two, its Open/Run buttons right-aligned, and a little more breathing room. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.6/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-6)
+The expanded launcher card is tidier: one Run button instead of two, its Open/Run buttons right-aligned, and a little more breathing room. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-6)
 
 ### Changed
 
@@ -597,7 +716,7 @@ The expanded launcher card is tidier: one Run button instead of two, its Open/Ru
 
 ## [1.5.5]
 
-The kind labels on launcher cards (SHELL, MACRO, COMMAND, ROUTINE) are now a calm gray pill instead of a colored one, so the board reads less busy. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.5/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-5)
+The kind labels on launcher cards (SHELL, MACRO, COMMAND, ROUTINE) are now a calm gray pill instead of a colored one, so the board reads less busy. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-5)
 
 ### Changed
 
@@ -607,7 +726,7 @@ The kind labels on launcher cards (SHELL, MACRO, COMMAND, ROUTINE) are now a cal
 
 ## [1.5.4]
 
-The bottom-panel launcher is now a color, two-pane board — your shortcuts on one side, recipes on the other — with collapsible groups, click-to-expand cards, and a right-click menu; and the side bar marks the shortcuts behind the icon count so you can see which ones you haven't used yet. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.4/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-4)
+The bottom-panel launcher is now a color, two-pane board — your shortcuts on one side, recipes on the other — with collapsible groups, click-to-expand cards, and a right-click menu; and the side bar marks the shortcuts behind the icon count so you can see which ones you haven't used yet. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-4)
 
 ### Added
 
@@ -622,7 +741,7 @@ The bottom-panel launcher is now a color, two-pane board — your shortcuts on o
 
 ## [1.5.3]
 
-Pinned scripts now run through the right interpreter on Windows instead of opening in the editor, and your shortcuts now have a home in the bottom panel with a search box. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.3/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-3)
+Pinned scripts now run through the right interpreter on Windows instead of opening in the editor, and your shortcuts now have a home in the bottom panel with a search box. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-3)
 
 ### Added
 
@@ -642,7 +761,7 @@ Pinned scripts now run through the right interpreter on Windows instead of openi
 
 ## [1.5.2]
 
-Tell Saropa to keep an eye on a folder or a file and get a heads-up the moment something new lands — even files written while the window was closed. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.2/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-2)
+Tell Saropa to keep an eye on a folder or a file and get a heads-up the moment something new lands — even files written while the window was closed. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-2)
 
 ### Added
 
@@ -671,7 +790,7 @@ Tell Saropa to keep an eye on a folder or a file and get a heads-up the moment s
 
 ## [1.5.1]
 
-Say goodbye to "pins" and hello to "shortcuts" alongside a massive, beautifully visual upgrade to how you schedule and plan your workflows. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-1)
+Say goodbye to "pins" and hello to "shortcuts" alongside a massive, beautifully visual upgrade to how you schedule and plan your workflows. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-1)
 
 ### Added
 
@@ -703,7 +822,7 @@ Say goodbye to "pins" and hello to "shortcuts" alongside a massive, beautifully 
 
 ## [1.5.0]
 
-Running shortcuts gets smarter and friendlier: drop a file straight onto a script to run it on that file, peek and simulate a run before you commit, diff a task's last two runs, auto-copy a value out of noisy output, and one-click the fix a failed run suggested. Plus a throwaway scratchpad, saved editor layouts, `.env` profile switching, shell-history shortcut suggestions, optional audio cues, and a reusable Preview tab — alongside a grouped, searchable icon picker, a cleaner administrator flow, and pop-out window fixes. [log](https://github.com/saropa/saropa_workspace/blob/v1.5.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-0)
+Running shortcuts gets smarter and friendlier: drop a file straight onto a script to run it on that file, peek and simulate a run before you commit, diff a task's last two runs, auto-copy a value out of noisy output, and one-click the fix a failed run suggested. Plus a throwaway scratchpad, saved editor layouts, `.env` profile switching, shell-history shortcut suggestions, optional audio cues, and a reusable Preview tab — alongside a grouped, searchable icon picker, a cleaner administrator flow, and pop-out window fixes. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-5-0)
 
 ### Added
 
@@ -756,7 +875,7 @@ Running shortcuts gets smarter and friendlier: drop a file straight onto a scrip
 
 ## [1.4.0]
 
-See what's eating your machine and what your project is hiding: a three-tab Saropa Dashboard (processes, analytics, trends), a live toolchain monitor, workspace-bloat and empty/oversized hygiene scans, and richer scheduled reports — Sunrise project stats by language and the Saropa Lints Code Health score one click away. Boot the whole Saropa suite in one action, surface your active AI threads, and free a port wedged by a crashed dev server without leaving the editor. [log](https://github.com/saropa/saropa_workspace/blob/v1.4.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-4-0)
+See what's eating your machine and what your project is hiding: a three-tab Saropa Dashboard (processes, analytics, trends), a live toolchain monitor, workspace-bloat and empty/oversized hygiene scans, and richer scheduled reports — Sunrise project stats by language and the Saropa Lints Code Health score one click away. Boot the whole Saropa suite in one action, surface your active AI threads, and free a port wedged by a crashed dev server without leaving the editor. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-4-0)
 
 ### Added
 
@@ -779,7 +898,7 @@ See what's eating your machine and what your project is hiding: a three-tab Saro
 
 ## [1.3.0]
 
-Tame a long shortcut list: filter by text and by Scripts/Files/Failed chips, tag shortcuts into focus modes, scope shortcuts to a git branch, keep several named shortcut sets per workspace, and section the tree with comments and separators. Shortcuts can now show a live file metric, the last lint/test result, an expiry countdown, and a run count — and a tab you've kept pinned for hours gets offered as a durable shortcut. [log](https://github.com/saropa/saropa_workspace/blob/v1.3.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-3-0)
+Tame a long shortcut list: filter by text and by Scripts/Files/Failed chips, tag shortcuts into focus modes, scope shortcuts to a git branch, keep several named shortcut sets per workspace, and section the tree with comments and separators. Shortcuts can now show a live file metric, the last lint/test result, an expiry countdown, and a run count — and a tab you've kept pinned for hours gets offered as a durable shortcut. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-3-0)
 
 ### Added
 
@@ -807,7 +926,7 @@ Tame a long shortcut list: filter by text and by Scripts/Files/Failed chips, tag
 
 ## [1.2.0]
 
-Shortcuts can now run themselves and each other: chain one shortcut after another or after a build, publish, or git commit/push; schedule with days-of-week, every-N-hours/days, cron, or run-on-workspace-open; run on save or when you step away; and compose recipes into routines, with a Morning routine that runs itself. Pause a shortcut without losing its schedule, run only one instance at a time, and shape it all in a new visual Schedule & Workflow Planner. [log](https://github.com/saropa/saropa_workspace/blob/v1.2.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-2-0)
+Shortcuts can now run themselves and each other: chain one shortcut after another or after a build, publish, or git commit/push; schedule with days-of-week, every-N-hours/days, cron, or run-on-workspace-open; run on save or when you step away; and compose recipes into routines, with a Morning routine that runs itself. Pause a shortcut without losing its schedule, run only one instance at a time, and shape it all in a new visual Schedule & Workflow Planner. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-2-0)
 
 ### Added
 
@@ -832,7 +951,7 @@ Shortcuts can now run themselves and each other: chain one shortcut after anothe
 
 ## [1.1.0]
 
-Bring your existing favorites with you and manage saved files in place: import from Bookmarks, Favorites Panel, and two more favorites extensions (sections and dividers included); add files anywhere as shortcuts — external folders, remote/virtual filesystems, or a single line in a huge file; and create, duplicate, rename, copy, lock, or template a saved file without leaving the Shortcuts view. Export and import whole shortcut sets as a file. [log](https://github.com/saropa/saropa_workspace/blob/v1.1.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-1-0)
+Bring your existing favorites with you and manage saved files in place: import from Bookmarks, Favorites Panel, and two more favorites extensions (sections and dividers included); add files anywhere as shortcuts — external folders, remote/virtual filesystems, or a single line in a huge file; and create, duplicate, rename, copy, lock, or template a saved file without leaving the Shortcuts view. Export and import whole shortcut sets as a file. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-1-0)
 
 ### Added
 
@@ -866,7 +985,7 @@ Bring your existing favorites with you and manage saved files in place: import f
 
 Run a script in its own pop-out terminal window — optionally as administrator.
 
-[log](https://github.com/saropa/saropa_workspace/blob/v1.0.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-0-1)
+[saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-0-1)
 
 ### Changed
 
@@ -884,7 +1003,7 @@ Run a script in its own pop-out terminal window — optionally as administrator.
 
 Initial release featuring customizable file shortcuts, automated project recipes, and structured local script execution.
 
-[log](https://github.com/saropa/saropa_workspace/blob/v1.0.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-0-0)
+[saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-0-0)
 
 ### Added
 

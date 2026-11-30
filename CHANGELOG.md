@@ -21,25 +21,24 @@
 
 Made by Saropa. All rights reserved.
 
-Learn more at https://saropa.com, or mailto://dev.tools@saropa.com
+Learn more at https://saropa.com/developers/, or email dev.tools@saropa.com
 ```
 
 All notable changes to Saropa Workspace are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 > Full release history: <https://saropa.com/developers/saropa-workspace/changelog/>
 
 <!-- MAINTENANCE NOTES -- IMPORTANT --
 
-    The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+    The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
-    **Overview** — Each release (and [Unreleased]) opens with one plain-language line for humans—user-facing only, casual wording—then end it with: [log](https://github.com/saropa/saropa_workspace/blob/vX.Y.Z/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z) substituting X.Y.Z (the anchor is the version with every dot replaced by a hyphen). The saropa.com address depends only on the major version, not on which file holds the entry: an entry of an older major N uses https://saropa.com/developers/saropa-workspace/changelog/N.x/#vX-Y-Z instead. The publish script rewrites these links when it settles the version.
+    **Overview** — Each release (and [Unreleased]) opens with one plain-language line for humans—user-facing only, casual wording—then end it with: [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z) substituting X.Y.Z (the anchor is the version with every dot replaced by a hyphen). The saropa.com address depends only on the major version, not on which file holds the entry: an entry of an older major N uses https://saropa.com/developers/saropa-workspace/changelog/N.x/#vX-Y-Z instead. The publish script rewrites this link when it settles the version. No link in this file or CHANGELOG_HISTORY.md may point anywhere outside https://saropa.com/developers (the publish audit blocks any that does).
 
-    **Tagged changelog** — Published versions use git tag **`vx.y.z`**; compare to [current `main`](https://github.com/saropa/saropa_workspace/blob/main/CHANGELOG.md).
+    **Tagged changelog** — Published versions use git tag **`vx.y.z`**; compare to current `main`.
 
-    **Published version**: See field "version": "x.y.z" in [package.json](./package.json)
+    **Published version**: See field "version": "x.y.z" in package.json
 
     NOTE: try to keep this file to approx 500 lines
     
@@ -48,9 +47,9 @@ cspell:disable
 
 ---
 
-## [Unreleased]
+## [2.14.0]
 
-Saropa Translate, the new translation tool, joins the Saropa Suite features. [log](https://github.com/saropa/saropa_workspace/blob/vX.Y.Z/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z)
+Saropa Translate, the new translation tool, joins the Saropa Suite features. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-14-0)
 
 ### Added
 - Saropa Suite Daily Report: a Saropa Translate section (strings translated, missing and failed, and any trouble) when Saropa Translate is installed.
@@ -62,6 +61,7 @@ Saropa Translate, the new translation tool, joins the Saropa Suite features. [lo
 - Maintenance: publishing, including publishing an existing package, now stops when the translated language files fail verification, and that failure cannot be ignored.
 - Maintenance: translation checks now catch altered icon codes, repeated or overlong text, leaked instructions, wrong Urdu letters and lost product names, and more product names are kept untranslated.
 - Maintenance: the translation tooling now honors `OLLAMA_HOST`, allows its context size and temperature to be set, and writes its list of suspect strings under the extension's `reports` folder by default.
+- Links in the changelog now point only to pages under saropa.com/developers, and publishing stops if one points anywhere else.
 
 ### Fixed
 - Maintenance: the translation tooling now stops with an error when its saved cache or history file cannot be read, instead of replacing it with an empty one.
@@ -74,7 +74,7 @@ Saropa Translate, the new translation tool, joins the Saropa Suite features. [lo
 
 ## [2.13.0]
 
-The Saropa Workspace panel can now show your shortcuts as colorful square tiles. [log](https://github.com/saropa/saropa_workspace/blob/v2.13.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-13-0)
+The Saropa Workspace panel can now show your shortcuts as colorful square tiles. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-13-0)
 
 ### Added
 - Panel launcher: a title-bar icon switches between rows and tiles, and the choice is remembered. Each tile has an icon, a colored border on all four sides, and text cut to fit (full text on hover). While tiles show, a second title-bar icon changes their size: small (icon only, full name and subtitle on hover; Run or Open appears on hover or keyboard focus, and is always shown on a device without hover), medium (icon and name) or large (icon, name and subtitle, the default). The size is remembered. Clicking, the Run or Open button, the right-click menu and drag and drop work as they do on rows.
@@ -93,7 +93,7 @@ The Saropa Workspace panel can now show your shortcuts as colorful square tiles.
 
 ## [2.12.0]
 
-The Release Board now says why a light is red or amber, and the reason links to the step that fixes it. [log](https://github.com/saropa/saropa_workspace/blob/v2.12.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-12-0)
+The Release Board now says why a light is red or amber, and the reason links to the step that fixes it. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-12-0)
 
 ### Changed
 - Release Board: a project marked NO-GO or UNVERIFIED now shows its first cause beside the light, on the project row and the Gantt header, even with 0 open items. NO-GO names the failing build, dependency check, lint or tests, the waiting documents that stop the release, or the red documents; UNVERIFIED names the unaccepted scan or the open documents whose severity could not be read.
@@ -107,7 +107,7 @@ The Release Board now says why a light is red or amber, and the reason links to 
 
 ## [2.11.0]
 
-A cleaner, calmer Release Board: inline blocker checkboxes replace the old modal, the Gantt layout sheds clutter, and menus stay out of the way until you need them. [log](https://github.com/saropa/saropa_workspace/blob/v2.11.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-11-0)
+A cleaner, calmer Release Board: inline blocker checkboxes replace the old modal, the Gantt layout sheds clutter, and menus stay out of the way until you need them. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-11-0)
 
 ### Added
 - Release Board: choosing which items block the next release now uses inline checkboxes on the board rows with a floating save bar, replacing the VS Code QuickPick modal that was unworkable at scale.
@@ -124,7 +124,7 @@ A cleaner, calmer Release Board: inline blocker checkboxes replace the old modal
 
 ## [2.10.0]
 
-A friendly nudge to rate Saropa Workspace on the Marketplace after you have used it for a while. [log](https://github.com/saropa/saropa_workspace/blob/v2.10.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-10-0)
+A friendly nudge to rate Saropa Workspace on the Marketplace after you have used it for a while. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-10-0)
 
 ### Added
 - A gentle Marketplace rating prompt now appears after the extension has been activated several times, with options to rate, defer, or permanently dismiss.
@@ -138,7 +138,7 @@ A friendly nudge to rate Saropa Workspace on the Marketplace after you have used
 
 ## [2.9.0]
 
-A simpler Severity tab in the keyword editor, editable keyword settings, and folder-watch alerts you can dismiss or mute for an hour. [log](https://github.com/saropa/saropa_workspace/blob/v2.9.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-9-0)
+A simpler Severity tab in the keyword editor, editable keyword settings, and folder-watch alerts you can dismiss or mute for an hour. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-9-0)
 
 ### Added
 - Release Board: the Severity tab of the keyword editor has a simpler layout. A sticky strip at the top keeps **What would change** and the one **Save** in view (the page bar's own Save is hidden on this tab), the four levels are collapsed cards that show a one-line meaning, the count and the first five phrases (open one to edit it; opening one closes the others), the six numbers sit in one compact grid with their explanations behind an info icon, the negation and audience words share one **Phrase rules** card, and **Restore defaults** is a small link in each list header. What is saved is unchanged.
@@ -162,7 +162,7 @@ A simpler Severity tab in the keyword editor, editable keyword settings, and fol
 
 ## [2.8.0]
 
-Release Board redesign: resizable Gantt columns, a new Local layout, smarter severity rules, and security hardening flagged by CodeQL. [log](https://github.com/saropa/saropa_workspace/blob/v2.8.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-8-0)
+Release Board redesign: resizable Gantt columns, a new Local layout, smarter severity rules, and security hardening flagged by CodeQL. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-8-0)
 
 ### Added
 - Release Board: the menu on a group heading now has Rename group…, Group emoji…, Group color… and Back to automatic. Each saves at once under `organize.groups` in the rules file with Undo, and Back to automatic removes the name, emoji and color you set so the board chooses them again.
@@ -194,7 +194,7 @@ Release Board redesign: resizable Gantt columns, a new Local layout, smarter sev
 
 ## [2.7.1]
 
-The Release Board Gantt is easier to read and its header is calmer. [log](https://github.com/saropa/saropa_workspace/blob/v2.7.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-7-1)
+The Release Board Gantt is easier to read and its header is calmer. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-7-1)
 
 ### Changed
 - Release Board: in a project where you marked the blockers, a strip asks "which comes first?" in batches of up to five pair questions (A, B or Skip; Escape keeps the answers given). One write and one Undo per batch. Folders are asked first, then the documents of the top folder. The project menu has "Order the blockers..."; the row menu has "Ask where this goes..." and "Forget order answers". Answers set the order only; documents are not edited.
@@ -223,7 +223,7 @@ The Release Board Gantt is easier to read and its header is calmer. [log](https:
 
 ## [2.7.0]
 
-The Gantt key now floats over the board, and status symbols show their colors, and board rows line up better. [log](https://github.com/saropa/saropa_workspace/blob/v2.7.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-7-0)
+The Gantt key now floats over the board, and status symbols show their colors, and board rows line up better. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-7-0)
 
 ### Changed
 - Board rows: a long work item name stays on one line and ends with an ellipsis; hovering shows the full name and, on a second line, its path.
@@ -239,14 +239,14 @@ The Gantt key now floats over the board, and status symbols show their colors, a
 
 ## [2.6.1]
 
-The Release Board opens again. [log](https://github.com/saropa/saropa_workspace/blob/v2.6.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-6-1)
+The Release Board opens again. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-6-1)
 
 ### Fixed
 - The Release Board opened with an error (Cannot read properties of undefined) in 2.6.0. A failed open now closes its blank tab and shows one error message, and a saved result that cannot be drawn no longer stops the open.
 
 ## [2.6.0]
 
-The Release Board is calmer: red only for what really blocks a release, a one-line header, and fewer marks on every row. You can now hand work to an AI as a saved document. [log](https://github.com/saropa/saropa_workspace/blob/v2.6.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-6-0)
+The Release Board is calmer: red only for what really blocks a release, a one-line header, and fewer marks on every row. You can now hand work to an AI as a saved document. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-6-0)
 
 ### Added
 - **Release Board: Hand off.** Choose **Hand off** in a row menu, a group or project menu, or the options menu (whole board), or tick the boxes on several rows and press **Hand off**. A side drawer previews the document as Markdown or JSON for a Fix, Plan, Review or Triage job. **Copy** saves the full document to `.saropa/handoff` in the project (never committed, the last 20 are kept) and copies one short line that tells an agent to read it; **Copy full text** copies the whole document; **Run in terminal** runs your command. New settings `releaseBoard.handoff.terminalCommand` and `releaseBoard.handoff.copyMode`. Keys, tokens and home folders are removed from the text.
@@ -287,7 +287,7 @@ The Release Board is calmer: red only for what really blocks a release, a one-li
 
 ## [2.5.0]
 
-You can now choose which files and folders the Release Board leaves out. [log](https://github.com/saropa/saropa_workspace/blob/v2.5.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-5-0)
+You can now choose which files and folders the Release Board leaves out. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-5-0)
 
 ### Added
 - **Release Board: exclude files and folders.** New setting `saropaWorkspace.releaseBoard.exclude`, a list of globs matched against each path in a project. The default is `reports/**`, so generated reports no longer show on the board.
@@ -296,7 +296,7 @@ You can now choose which files and folders the Release Board leaves out. [log](h
 
 ## [2.4.0]
 
-The Release Board is tidier: icons on the Future controls, one fold style everywhere, and an icon before every section heading. [log](https://github.com/saropa/saropa_workspace/blob/v2.4.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-4-0)
+The Release Board is tidier: icons on the Future controls, one fold style everywhere, and an icon before every section heading. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-4-0)
 
 ### Changed
 - **Release Board: Future tab declutter.** Wow, Reach, Effort and Risk show as small icons (hover for the full name). The Research question only appears once a research state is set, in its own multi-line box. The "Research needed" checkbox is gone; use the Research dropdown. A guessed value is now shown in italic with the normal dropdown border.
@@ -311,7 +311,7 @@ The Release Board is tidier: icons on the Future controls, one fold style everyw
 
 ## [2.3.0]
 
-The Release Board opens in its own tab group beside your files and remembers where you move it, has a Future tab for deferred and blocked work, its Build, Lint and Tests marks now read the daily reports, with missed reports catching up at start, and more daily reports now add a Dependencies mark, row notes, Tidy entries and a line in "Since you last looked", plus six new read-only report recipes, and a document's severity can be corrected from its row menu (Change severity, Back to automatic). [log](https://github.com/saropa/saropa_workspace/blob/v2.3.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-3-0)
+The Release Board opens in its own tab group beside your files and remembers where you move it, has a Future tab for deferred and blocked work, its Build, Lint and Tests marks now read the daily reports, with missed reports catching up at start, and more daily reports now add a Dependencies mark, row notes, Tidy entries and a line in "Since you last looked", plus six new read-only report recipes, and a document's severity can be corrected from its row menu (Change severity, Back to automatic). [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-3-0)
 
 ### Added
 - **Stop the board opening at start-up, from the board.** A checkbox **Open this board at start-up** sits in the top right corner of the board's top bar. Untick it and the board no longer opens when a window starts; it still opens from the sidebar or the command. Tick it again to restore the earlier choice (when projects are found, or always). It shows the `releaseBoard.openOnStartup` setting and follows it when you change it in Settings.
@@ -377,7 +377,7 @@ The Release Board opens in its own tab group beside your files and remembers whe
 
 ## [2.2.0]
 
-The Release Board is now always in view: a sidebar section, a status bar light and a tab that opens at window start, plus a list of what to do next, a strip of what changed since you last looked, tidy-up suggestions, one-click prompts for a chat, live error marks, a release train row and an optional overnight proof run. [log](https://github.com/saropa/saropa_workspace/blob/v2.2.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-2-0)
+The Release Board is now always in view: a sidebar section, a status bar light and a tab that opens at window start, plus a list of what to do next, a strip of what changed since you last looked, tidy-up suggestions, one-click prompts for a chat, live error marks, a release train row and an optional overnight proof run. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-2-0)
 
 ### Added
 
@@ -404,7 +404,7 @@ The Release Board is now always in view: a sidebar section, a status bar light a
 
 ## [2.0.0]
 
-The Release Board arrives: an off-by-default screen that reads your bugs, docs and plans folders across projects, shows what blocks a release in red, amber and green, links documents that wait on each other, and only says GO when lint and tests are fresh and clean. [log](https://github.com/saropa/saropa_workspace/blob/v2.0.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-0-0)
+The Release Board arrives: an off-by-default screen that reads your bugs, docs and plans folders across projects, shows what blocks a release in red, amber and green, links documents that wait on each other, and only says GO when lint and tests are fresh and clean. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-0-0)
 
 ### Added
 
@@ -430,7 +430,7 @@ The Release Board arrives: an off-by-default screen that reads your bugs, docs a
 
 ## [1.11.0]
 
-The Launcher panel has been restructured from six competing panes fighting for space into one flexible, resizable layout, with Mobile Remote Control folded in as a category alongside your shortcuts, recipes, watches, files, scripts, and notes. [log](https://github.com/saropa/saropa_workspace/blob/v1.11.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-11-0)
+The Launcher panel has been restructured from six competing panes fighting for space into one flexible, resizable layout, with Mobile Remote Control folded in as a category alongside your shortcuts, recipes, watches, files, scripts, and notes. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-11-0)
 
 ### Added
 
@@ -450,7 +450,7 @@ The Launcher panel has been restructured from six competing panes fighting for s
 
 ## [1.10.0]
 
-A new Mobile Remote Control panel puts adb at your fingertips — search, run, and pin device commands without leaving VS Code — alongside a faster "Saropa: Go" way to jump to anything, and the Customize panel now lets you preview any color across the whole icon grid before committing. [log](https://github.com/saropa/saropa_workspace/blob/v1.10.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-10-0)
+A new Mobile Remote Control panel puts adb at your fingertips — search, run, and pin device commands without leaving VS Code — alongside a faster "Saropa: Go" way to jump to anything, and the Customize panel now lets you preview any color across the whole icon grid before committing. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-10-0)
 
 ### Added
 
@@ -477,7 +477,7 @@ A new Mobile Remote Control panel puts adb at your fingertips — search, run, a
 
 ## [1.9.1]
 
-You can now watch a GitHub repo the same way you watch a folder — get a toast when a new issue or pull request opens, right from the Watches view. [log](https://github.com/saropa/saropa_workspace/blob/v1.9.1/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-1)
+You can now watch a GitHub repo the same way you watch a folder — get a toast when a new issue or pull request opens, right from the Watches view. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-1)
 
 ### Added
 
@@ -510,125 +510,6 @@ You can now watch a GitHub repo the same way you watch a folder — get a toast 
 
 ---
 
-## [1.9.0]
-
-Publish-script hardening and automation — the release tool now recovers from a diverged `origin/main` on its own, runs unattended for agents and CI, and can report its results as machine-readable JSON. Nothing user-visible in the extension itself changed. [log](https://github.com/saropa/saropa_workspace/blob/v1.9.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-0)
-
-### Changed
-
-- The publish script now validates `--json-file` paths at startup — a missing parent directory is caught before the run begins rather than failing silently at the end after all steps have completed.
-- The publish script now supports `--json-schema` to emit the JSON result schema and exit, so agents can validate their parsing logic without running a real publish.
-- Added subprocess-level tests for `--json-file` and `--json-schema`.
-- The publish script's stash/rebase/pop sequence now sleeps for a configurable number of seconds (default 3, `--rebase-debounce`) between the rebase completing and the stash pop, giving VS Code's file watcher time to settle before the working tree returns to its final state. Previously the intermediate rebase states caused false-positive churn in the file explorer (e.g. archived bug files briefly appearing as new). A rebase or stash-pop failure now leaves the working tree untouched and prints the exact recovery command (`git rebase --continue`/`--abort`, or `git stash drop`) instead of a bare failure message, and a `git fetch` failure is surfaced as a warning rather than silently comparing against a stale `origin/main`. This step also now writes a `.saropa-sync.json` coordination marker (git-ignored) naming the current stage while a sync is in progress, for a future watcher-side integration to consume; nothing reads it yet.
-- The publish script now supports `--headless` mode for agent and CI use. All interactive prompts (mode menu, version prompt, PAT entry, failure handling, local install) are bypassed when `--headless --mode <mode>` is passed. Version defaults to the auto-computed value (override with `--version`), PATs must be pre-set as env vars, and step failures follow the `--on-failure` policy (`abort` | `ignore` | `retry`). The retry policy now gives each step its own single-retry budget (a step that retried and then succeeded no longer causes the next step to escalate straight to abort on its first failure), and `--on-failure=ignore` can no longer skip past a failed Git sync or a failed release commit/tag/push — those leave the repository in a state that is never safe to build on top of, so they always abort.
-- The publish script now supports `--json` for machine-readable output. When passed, the logo, headers, and subprocess stdout/stderr are suppressed and a single JSON object is emitted to stdout at exit containing the mode, version, exit code, step timing (name, duration, pass/fail per step), and (for full publishes) store URLs. Useful for agents and CI dashboards that need to parse results programmatically.
-- The `publish-existing` mode now records a full structured result (version, timing, exit code) for `--json` output. Previously it fell back to a minimal dict without timing data.
-- The publish script now supports `--json-file <path>` to write the JSON result to a file at exit. Unlike `--json`, this does not suppress terminal output, so an agent or CI job can watch colored logs in real time while still capturing machine-readable results. Can be combined with `--json` for both stdout and file output.
-- Added automated tests for the publish pipeline covering `StepTimer.to_dict()`, `_record_result` structure, `_run_publish_existing` result recording, and headless abort-policy behavior.
-
----
-
-## [1.8.0]
-
-Leaner UI, smarter activation, and a batch of reliability fixes — the toolbar is decluttered, the right-click menu is faster, case-insensitive filesystems finally work everywhere, and background runs no longer hoard memory. [log](https://github.com/saropa/saropa_workspace/blob/v1.8.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-8-0)
-
-### Changed
-
-- `Add to Project Shortcuts` is now a top-level entry on the Explorer right-click menu instead of being nested inside the `Workspace Shortcut` submenu, cutting the common "pin this file" action from three clicks to one. The submenu still holds it alongside the less-common actions (Add to Global Shortcuts, etc.) for parity with the editor context menu.
-- The Shortcuts view title bar shows only Filter and Refresh inline now (down from up to six icons at once), matching VS Code's guidance to keep two to three actions in the title bar. `Run Any Shortcut`, `Open Schedule`, and the branch-visibility toggle moved into the `...` overflow menu; nothing was removed, only relocated.
-- Extension activation is now prioritized by need: workspaces with a shortcuts file (`.saropa/saropa-workspace.json` or the legacy `.vscode/saropa-workspace.json`) activate first via `workspaceContains`; workspaces without one activate later via `onStartupFinished`, after higher-priority extensions have loaded. Combined with auto-generated `onView`/`onCommand` events, this gives VS Code maximum flexibility to order extension loading without breaking global scheduled shortcuts or custom config-dir setups.
-- A background run's in-memory output capture (used for the completion toast, lint/test badge parsing, extract-and-copy, and "Diff Last Two Runs") is now capped at 1MB — the first 512KB plus the last 512KB, with a marker over the dropped middle — instead of growing without bound for the life of the run. A long-lived watch task or dev server that prints megabytes of output over hours no longer grows the extension host's memory unbounded; the Output channel itself still shows the full, untruncated stream live.
-
-### Fixed
-
-- Folder-relative path derivation (used when adding a shortcut, tagging a recipe, focus mode, and monorepo package-manager detection) no longer fails when a workspace folder's URI and a resolved file's URI disagree on casing — case-insensitive filesystems on Windows (NTFS) and macOS (HFS+/APFS) allow that, and the previous exact-case comparison would treat the file as outside its folder. Case sensitivity is now detected at runtime by probing the filesystem (not assumed from `process.platform`), so case-sensitive APFS volumes on macOS and case-insensitive ext4 on Linux are handled correctly. The path text shown or stored always keeps its original casing.
-- Changing the configured shortcuts folder now recreates its file watchers at most once per burst of settings-change events, and only when the resolved folder actually changed — a settings-sync round-trip or a same-value write no longer tears down and rebuilds the watchers (briefly dropping watch coverage) for nothing.
-- Ecosystem-aware auto-pin seeding at first activation no longer triggers one extra full rescan on top of the rescans its own config writes already trigger.
-- The one-time "AI context default changed" notice no longer fires on fresh installs — only on upgrades where the old default actually applied.
-- The Settings panel's revert-on-failed-save now restores the exact value a control held before that save attempt (a snapshot taken up front), rather than re-reading the configuration at failure time — the two could disagree if another change to the same setting landed while the failed save was in flight. The revert message is also skipped entirely if the panel was closed before the save finished, instead of posting into a webview that no longer exists.
-- Removing a shortcut by any path (expiry sweep, file deletion, or set deletion — not just the explicit "unpin" command) now cleans up all per-shortcut tracking data: remembered prompt values, captured run output, lint/test badges, and routine briefs. Previously these maps leaked entries for the removed shortcut's id, and prompted values (persisted in workspace state) survived reloads indefinitely.
-
----
-
-## [1.7.0]
-
-Hardening pass on the bug-sweep fixes — stale defaults, missing guards, keybinding collisions — plus ecosystem-aware auto-pins and a proper "run selected shortcut" command. [log](https://github.com/saropa/saropa_workspace/blob/v1.7.0/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-7-0)
-
-### Fixed
-
-- Added the `Run Selected Shortcut` command (resolves the Shortcuts view's current selection and runs it directly), bound to `Ctrl+Alt+R` when the Shortcuts view is focused. `Run Shortcut…` (the QuickPick over every shortcut) is now bound to `Ctrl+Shift+R` globally, so both commands are reachable.
-- Pin-running keybindings (`Run Top Pin 1-5`, `Run Any Pinned Script`, `Focus Pins View`) no longer fire while typing in the editor or terminal — they now require neither to have focus.
-- `Run Top Pin 1-5` moved from `Ctrl+Alt+1..5` to `Ctrl+Shift+1..5` to avoid colliding with `AltGr+1..5` on European keyboard layouts.
-- The AI-context recipe check in `aiContextRecipes.ts` now falls back to disabled when the setting is unset, matching the manifest default, instead of assuming it is on.
-- Glob-pattern matching in the workspace hygiene scan now uses the shared `globToRegex` helper instead of a second, inline implementation that could drift from it.
-- Byte-size formatting no longer shows `NaN` or `Infinity` for malformed or out-of-range inputs; it now falls back to a safe default.
-- Removed the hardcoded `flutter.dance` default from the shortcut store's project-file groups — non-Flutter projects no longer see it.
-- Package-manager detection now walks up parent directories to find the nearest lockfile, so it correctly identifies the package manager for projects inside a monorepo.
-
-### Added
-
-- `runSelectedShortcut` command to run whichever shortcut is currently selected in the tree.
-- Ecosystem-aware auto-pin seeding at first activation, recognizing Flutter, Django, Cargo, and Go projects in addition to the existing defaults.
-- A one-time notice on upgrade informing users that the `aiContext.enabled` default is changing to off.
-
----
-
-## [1.6.13]
-
-Thirteen bug fixes in one pass — package-manager detection, accessibility, i18n, sensible defaults, and cleanup of duplicated code across the board. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.13/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-13)
-
-### Fixed
-
-- A corrupt legacy `.vscode/saropa-workspace.json` no longer crashes activation — the migration step that reads it now skips a file it cannot parse (logging why) and continues checking the other known config locations, instead of throwing.
-- "Run nearest script" now detects the project's actual package manager (pnpm, yarn, bun, or npm) from its lockfile instead of always running `npm run`, so the launched command matches what the project actually uses.
-- The Launcher panel no longer rescans the project file list on every single file save in the workspace — rapid saves now coalesce into one rescan, cutting needless disk activity while you work.
-- Changing the configured shortcuts folder at runtime now re-registers the config-file watcher for the new location instead of only watching the folders known at startup, so hand edits to the new folder's `saropa-workspace.json` trigger a refresh without a reload.
-- Removing a shortcut now also clears its watch-cooldown and repeat-invocation-guard timestamps, instead of leaving them in memory for the rest of the session — long-running windows with frequent shortcut churn no longer accumulate stale entries.
-- The Suite daily report now writes through the workspace filesystem API instead of Node's raw `fs`, so it saves correctly under Remote SSH, WSL, Containers, and Live Share. Locking a file now shows an explanatory message on a remote or virtual filesystem, where the OS read-only attribute cannot be toggled from here, instead of silently failing.
-- Shortcuts tree rows now announce their live state (running, stopping, waiting on a dependency, paused, missing, not yet opened) to screen readers, the separator row announces as "Separator" instead of forty dashes, and the Launcher panel's right-click menu now identifies itself as a menu with proper item roles to assistive technology.
-- Default auto-pin patterns and project file groups no longer assume a Dart/Flutter project — auto-pins now look for `package.json`, `README.md`, `Makefile`, and `.env.example`, and the project files "Project" group drops the Dart-only entries; the Flutter-only `Android`/`iOS`/`Web` groups are removed. Non-Dart projects now get useful results out of the box.
-- The AI-context feature (scanning `.claude`, `.cline/tasks`, and similar chat-transcript folders) now defaults to off, so the extension never reads potentially sensitive session history without the user explicitly turning it on.
-- The Shortcut Expiry submenu no longer carries the "(Time-Bomb)" label — it reads "Shortcut Expiry".
-- File-size badges, the note size shown after saving, and the size-limit shown when setting a metric threshold now report a decimal for two- and three-digit KB/MB/GB values (e.g. "20.0 KB" instead of "20 KB") — four near-identical byte-formatting functions were consolidated into one, and this one rounds consistently with the process monitor and project-stats report, which already formatted this way.
-
-### Added
-
-- Default keybindings for the top 5 pinned shortcuts (`Ctrl+Alt+1`-`Ctrl+Alt+5`, `Cmd+Alt+1`-`Cmd+Alt+5` on macOS), adding the active file as a shortcut (`Ctrl+Alt+A`), focusing the Shortcuts view (`Ctrl+Alt+S`), and running any shortcut via quick pick (`Ctrl+Alt+R`) — previously only Peek (`Alt+P`) had a default binding.
-
----
-
-## [1.6.12]
-
-Closes the remaining path where a stray Enter could relaunch a script, and adds a backstop against any repeat launch of the same shortcut. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.12/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-12)
-
-### Fixed
-
-- Macro shell steps now also focus their terminal on launch (the same fix as 1.6.11, extended to `actionRunner.ts`'s shell-step terminal)
-- A repeat launch of the same shortcut within half a second of the first is now ignored, guarding against any other focus-stealing path producing the same symptom
-
----
-
-## [1.6.11]
-
-Stray Enter no longer relaunches your script. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.11/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-11)
-
-### Fixed
-
-- Terminal now receives focus when a script launches, preventing an accidental Enter in the tree view from re-triggering the shortcut
-
----
-
-## [1.6.10]
-
-Pinned Windows scripts and executable files can now be run directly without extra interpreter setup. [log](https://github.com/saropa/saropa_workspace/blob/v1.6.10/CHANGELOG.md) · [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-6-10)
-
-### Fixed
-
-- **Batch files and other Windows executables are recognized as runnable** — a freshly pinned `.bat`, `.cmd`, `.exe`, or `.com` file with no configured interpreter and no shebang is now offered as a run target instead of falling back to open-the-file, since the shell executes these directly without an interpreter prefix.
-- **Configure Run panel's empty-command hint no longer says "opens the file"** for those same batch/executable file types — it now says the file runs directly, matching what actually happens when the command box is left blank.
-
----
-
 # Changelog Archive
 
-The archive for older versions is [CHANGELOG_HISTORY.md](./CHANGELOG_HISTORY.md).
+The archive for older versions is CHANGELOG_HISTORY.md, also published at [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/).

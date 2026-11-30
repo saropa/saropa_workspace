@@ -23,6 +23,7 @@ from pathlib import Path
 
 from modules._changelog_links import (
     OVERVIEW_LINK_RE,
+    foreign_link_problems,
     saropa_release_url,
     stale_site_link_problems,
     sync_release_links,
@@ -30,7 +31,6 @@ from modules._changelog_links import (
 from modules._timing import StepTimer
 from modules._utils import (
     Color,
-    GITHUB_REPO,
     PACKAGE_JSON,
     REPO_ROOT,
     ROOT_CHANGELOG,
@@ -199,14 +199,14 @@ def strip_unreleased_marker(changelog: Path, version: str) -> bool:
 
 
 def changelog_overview_problems(changelog: Path, version: str) -> list[str]:
-    """Validate the '[version]' section's Overview intro and its two links.
+    """Validate the '[version]' section's Overview intro and its release link.
 
     The CHANGELOG maintenance notes require every released section to open with
-    a one-line human summary that ends in a [log](.../vX.Y.Z/CHANGELOG.md) link
-    pinned to THIS version's tag, followed by the release's saropa.com link. A
-    missing intro ships a release with no summary; a stale tag or anchor points
-    readers at the wrong release; a missing saropa.com link leaves the mirrored
-    copy with no pointer back to the original.
+    a one-line human summary that ends in the release's saropa.com link. A
+    missing intro ships a release with no summary; a stale anchor points readers
+    at the wrong release; a missing link leaves the mirrored copy with no pointer
+    back to the original. Links to other places are reported separately, for the
+    whole file, by foreign_link_problems().
     """
     if not changelog.exists():
         return ["CHANGELOG.md not found."]
@@ -221,8 +221,6 @@ def changelog_overview_problems(changelog: Path, version: str) -> list[str]:
     # Overview is the prose before the first '###' sub-heading.
     intro = body_match.group(1).split("\n###", 1)[0]
     intro = re.sub(r"^\s*-{3,}\s*$", "", intro, flags=re.MULTILINE).strip()
-    expected = f"[log](https://github.com/{GITHUB_REPO}/blob/v{version}/CHANGELOG.md)"
-    log_match = re.search(r"\[log\]\(([^)]+)\)", intro)
     prose = re.sub(OVERVIEW_LINK_RE, "", intro).strip()
     problems: list[str] = []
     if not prose:
@@ -232,16 +230,7 @@ def changelog_overview_problems(changelog: Path, version: str) -> list[str]:
     current = top_changelog_version(changelog) or version
     site_link = f"[saropa.com]({saropa_release_url(version, current)})"
     if site_link not in intro:
-        problems.append(
-            f"The [{version}] Overview has no matching saropa.com link. Add after [log]: · {site_link}"
-        )
-    if log_match is None:
-        problems.append(f"The [{version}] Overview has no [log](...) link. End it with: {expected}")
-    elif f"/blob/v{version}/" not in log_match.group(1):
-        problems.append(
-            f"The [{version}] [log] link does not point at tag v{version}. "
-            f"Found {log_match.group(0)} -- expected {expected}"
-        )
+        problems.append(f"The [{version}] Overview has no matching saropa.com link. End it with: {site_link}")
     return problems
 
 
@@ -270,7 +259,7 @@ def changelog_overview_coverage(changelog: Path, version: str) -> str | None:
         return None
     intro = body.split("\n###", 1)[0]
     intro = re.sub(r"^\s*-{3,}\s*$", "", intro, flags=re.MULTILINE).strip()
-    # Both trailing links go, so neither counts toward the summary's clauses.
+    # The trailing release link goes, so it does not count toward the clauses.
     prose = re.sub(OVERVIEW_LINK_RE, "", intro).strip()
     prose = re.sub(r"^\*\*Overview\*\*\s*—?\s*", "", prose).strip()
     if not prose:
@@ -392,15 +381,18 @@ def finalize_release_links(version: str) -> bool:
 
     Runs after the version is settled, because the [Unreleased] rename and the
     tag-clash bump change only the heading, and a new major moves every older
-    entry to another page. The audit runs before this point, so this is the
-    only check of what will ship. Returns False if a link or overview is wrong.
+    entry to another page. This is the last check of what will ship. Returns
+    False if an overview is wrong or any link leaves the developers address.
     """
     for path in (ROOT_CHANGELOG, ROOT_CHANGELOG_HISTORY):
-        if sync_release_links(path, version, released=version):
+        if sync_release_links(path, version):
             success(f"Updated release links in {path.name}")
     problems = changelog_overview_problems(ROOT_CHANGELOG, version)
     problems += stale_site_link_problems(ROOT_CHANGELOG, version, skip=version)
     problems += stale_site_link_problems(ROOT_CHANGELOG_HISTORY, version)
+    # Checked again here: a link added after the audit ran must still not ship.
+    for path in (ROOT_CHANGELOG, ROOT_CHANGELOG_HISTORY):
+        problems += foreign_link_problems(path)
     for problem in problems:
         error(problem)
     return not problems
