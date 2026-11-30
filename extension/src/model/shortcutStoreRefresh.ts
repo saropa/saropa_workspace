@@ -12,9 +12,10 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
   // Guard against concurrent refresh() calls. The migration's write+delete
   // triggers the file watcher, which fires a debounced refresh while the first
   // is still running — both would mutate the same cached fields. When a refresh
-  // is already in flight, the new call sets refreshPending so it re-runs once
-  // the current pass completes, coalescing any intermediate watcher bursts.
-  private refreshRunning = false;
+  // is already in flight, the new call sets refreshPending so one more pass runs,
+  // coalescing any intermediate watcher bursts, and gets the same promise: a
+  // caller that just wrote must not resume until a pass that saw its write is done.
+  private refreshInFlight: Promise<void> | undefined;
   private refreshPending = false;
 
   async init(): Promise<void> {
@@ -29,20 +30,43 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
 
   // Recompute cached project + global shortcuts (including freshly seeded auto-
   // shortcuts) and notify listeners (the tree) to repaint.
-  async refresh(): Promise<void> {
-    if (this.refreshRunning) {
+  refresh(): Promise<void> {
+    if (this.refreshInFlight) {
       this.refreshPending = true;
-      return;
+      return this.refreshInFlight;
     }
-    this.refreshRunning = true;
+    this.refreshInFlight = this.runRefreshPasses();
+    return this.refreshInFlight;
+  }
+
+  // Resolves once no pass is running. A pass empties the owning-folder map while it
+  // rebuilds, so a caller about to look a shortcut up waits here first. Never rejects:
+  // the call that started the pass already receives its error.
+  settled(): Promise<void> {
+    return this.refreshInFlight?.catch(() => undefined) ?? Promise.resolve();
+  }
+
+  // Runs passes until none was requested during the last one. A failed pass still
+  // lets a requested one run; only the final pass's error reaches the callers.
+  private async runRefreshPasses(): Promise<void> {
+    // With no folder open a pass has no await, so yield once: the caller must have
+    // recorded this run as in flight before any change listener can ask for another.
+    await Promise.resolve();
     try {
-      await this.refreshCore();
-    } finally {
-      this.refreshRunning = false;
-      if (this.refreshPending) {
+      do {
         this.refreshPending = false;
-        void this.refresh();
-      }
+        try {
+          await this.refreshCore();
+        } catch (err) {
+          if (!this.refreshPending) {
+            throw err;
+          }
+        }
+      } while (this.refreshPending);
+    } finally {
+      // Cleared with no await after the last pending check, so no request can join a
+      // run that will never look at it.
+      this.refreshInFlight = undefined;
     }
   }
 

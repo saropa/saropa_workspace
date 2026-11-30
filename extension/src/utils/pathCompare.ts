@@ -129,3 +129,19 @@ export function relativeToBaseLoose(fullPath: string, base: string): string {
   );
   return matches ? fullPath.slice(base.length) : fullPath;
 }
+
+/**
+ * The part of a URI path below a folder's URI path, without a leading slash; "" for the
+ * folder itself, and the whole path (leading slash dropped) when it is not below it.
+ * Takes `uri.path` rather than `uri.fsPath`: on a remote or virtual filesystem fsPath is
+ * shaped by the local OS and need not describe the file, while the URI path is always
+ * forward-slashed and decoded.
+ */
+export function relativeUriPath(folderPath: string, filePath: string): string {
+  const base = folderPath.replace(/\/+$/, "");
+  if (pathEquals(filePath, base)) {
+    return "";
+  }
+  // The trailing slash keeps a sibling folder with the same name prefix from matching.
+  return relativeToBaseLoose(filePath, `${base}/`).replace(/^\/+/, "");
+}

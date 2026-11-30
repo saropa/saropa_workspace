@@ -48,19 +48,21 @@ export function globToRegExp(glob: string): RegExp {
 // branch never calls this — the store stats a literal path directly.
 export async function findFiles(
   include: RelativePattern,
-  exclude?: string,
+  exclude?: string | null,
   maxResults?: number
 ): Promise<Uri[]> {
   const root = include.base.uri.fsPath;
   const matcher = globToRegExp(include.pattern);
-  const excludeName = exclude ? exclude.replace(/[*/]/g, "") : undefined;
+  // "**/name/**" or "**/{a,b}/**": the folder names to skip, so a test sees a wrong
+  // exclude list the way the editor would apply it.
+  const excluded = exclude ? exclude.replace(/[*/{}]/g, "").split(",") : [];
   const out: Uri[] = [];
   const walk = (dir: string): void => {
     if (maxResults !== undefined && out.length >= maxResults) {
       return;
     }
     for (const entry of nodeFs.readdirSync(dir, { withFileTypes: true })) {
-      if (excludeName && entry.name === excludeName) {
+      if (excluded.includes(entry.name)) {
         continue;
       }
       const full = nodePath.join(dir, entry.name);

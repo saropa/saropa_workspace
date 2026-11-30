@@ -37,7 +37,8 @@ export class Uri {
     if (this.scheme === "file" && /^[a-zA-Z]:[\\/]/.test(p)) {
       return "/" + p.replace(/\\/g, "/");
     }
-    return p;
+    // The real path is percent-decoded; modeled for non-file URIs, the ones stored encoded.
+    return this.scheme === "file" ? p : p.replace(/(%[0-9a-fA-F]{2})+/g, (run) => decodeURIComponent(run));
   }
 
   // The authority part of a "scheme://authority/path" string; empty when there is none.

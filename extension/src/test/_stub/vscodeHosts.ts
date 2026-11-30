@@ -20,6 +20,12 @@ export interface ProgressRun {
 
 const progressRuns: ProgressRun[] = [];
 
+/** The cancellation token a withProgress task receives. */
+export interface FakeCancellationToken {
+  readonly isCancellationRequested: boolean;
+  onCancellationRequested(): Disposable;
+}
+
 /** Test hook: the withProgress calls made since the last reset, in order. */
 export function __progressRuns(): readonly ProgressRun[] {
   return progressRuns;
@@ -27,10 +33,15 @@ export function __progressRuns(): readonly ProgressRun[] {
 
 function withProgress<T>(
   options: { location?: number; title?: string },
-  task: (progress: { report(value: unknown): void }) => PromiseLike<T>
+  task: (progress: { report(value: unknown): void }, token: FakeCancellationToken) => PromiseLike<T>
 ): Promise<T> {
   progressRuns.push({ location: options.location, title: options.title });
-  return Promise.resolve(task({ report: (): void => undefined }));
+  // The real call always hands the task a token; this one is never canceled.
+  const token: FakeCancellationToken = {
+    isCancellationRequested: false,
+    onCancellationRequested: (): Disposable => new Disposable(() => undefined),
+  };
+  return Promise.resolve(task({ report: (): void => undefined }, token));
 }
 
 /** One recorded provider registration. */

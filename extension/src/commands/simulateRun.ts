@@ -10,7 +10,7 @@ import {
   cloneWithResolvedTokens,
 } from "../exec/promptTokens";
 import { l10n } from "../i18n/l10n";
-import { handleMissingFile } from "./missingShortcut";
+import { existingFileUri } from "./missingShortcut";
 
 // "Simulate Run" (Dry Run / Audit Mode, roadmap WOW #11). A shared or complex shortcut
 // — a multi-step macro, a run config full of $tokens and ${prompt:...} — is risky
@@ -92,9 +92,9 @@ export async function simulateRun(store: ShortcutStore, shortcut: Shortcut): Pro
     return;
   }
 
-  const uri = store.resolveUri(shortcut);
+  // Checked before any prompt, so nothing is asked about a file that is not there.
+  const uri = await existingFileUri(store, shortcut, (s) => simulateRun(store, s));
   if (!uri) {
-    await handleMissingFile(store, shortcut);
     return;
   }
 

@@ -91,6 +91,8 @@ function store(): ShortcutStore {
     addShortcut: async (u: Uri) => void added.push(nodePath.basename(u.fsPath)),
     updateShortcutPath: async (_s: Shortcut, u: Uri) => void renamedTo.push(nodePath.basename(u.fsPath)),
     removeShortcut: async (s: Shortcut) => void removed.push(s.id),
+    // The missing-file recovery reads the stored copy before it prompts.
+    findShortcut: () => undefined,
   } as unknown as ShortcutStore;
 }
 

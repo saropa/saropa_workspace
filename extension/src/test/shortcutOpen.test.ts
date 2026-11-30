@@ -156,13 +156,13 @@ test("Relocate to a file outside the project is refused and the path is kept", a
   assert.equal(__warningMessages().at(-1), "A project shortcut must stay inside its workspace folder. Add gone.txt as a global shortcut to point outside it.");
 });
 
-test("Relocate with the dialog canceled changes nothing", async () => {
+test("Relocate with the dialog canceled changes nothing and says so", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
   __setWarningAnswer((_m, items) => items[1]);
   await openShortcut(store, file);
   assert.equal(store.findShortcut(file.id)!.path, "gone.txt");
-  assert.deepEqual(__infoMessages(), []);
+  assert.deepEqual(__infoMessages(), ["gone.txt was not changed. It still points at gone.txt."]);
 });
 
 test("a masked file stays closed unless the user chooses Reveal", async () => {

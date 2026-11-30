@@ -44,7 +44,11 @@ afterEach(() => {
 function source(name: string, body: string): { store: ShortcutStore; shortcut: Shortcut } {
   nodeFs.writeFileSync(`${dir}/${name}`, body);
   const shortcut = { id: "t", path: name, scope: "project" } as Shortcut;
-  const store = { resolveUri: () => Uri.file(`${dir}/${name}`) } as unknown as ShortcutStore;
+  // findShortcut: the missing-file recovery reads the stored copy before it prompts.
+  const store = {
+    resolveUri: () => Uri.file(`${dir}/${name}`),
+    findShortcut: () => undefined,
+  } as unknown as ShortcutStore;
   return { store, shortcut };
 }
 
@@ -140,4 +144,15 @@ test("a copy is refused, naming the new file, when the source folder is a link",
   assert.match(warn[0], /symbolic link/);
   assert.deepEqual(nodeFs.readdirSync(outside), ["user_card.py"]);
   nodeFs.rmSync(outside, { recursive: true, force: true });
+});
+
+test("a source file that no longer exists is reported before a name is asked for", async () => {
+  const { store, shortcut } = source("user_card.py", "x");
+  nodeFs.rmSync(`${dir}/user_card.py`);
+  let asked = 0;
+  __setInputHandler(async () => (asked++, "order"));
+  await useAsTemplate(store, shortcut);
+  assert.equal(asked, 0);
+  assert.match(warn[0], /no longer exists at user_card\.py/);
+  assert.deepEqual(nodeFs.readdirSync(dir), []);
 });

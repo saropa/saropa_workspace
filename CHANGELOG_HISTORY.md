@@ -4,6 +4,43 @@ This archive is for older versions. For current changes see [CHANGELOG.md](https
 
 ---
 
+## [1.9.1]
+
+You can now watch a GitHub repo the same way you watch a folder — get a toast when a new issue or pull request opens, right from the Watches view. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-1)
+
+### Added
+
+- Watches can now target a GitHub repository, not just a folder or file. `Watch GitHub Repo for New Issues/PRs...` (from the Watches view toolbar or the command palette) links an `owner/repo`, signs you in to GitHub on first use if needed, and polls it on an interval (`saropaWorkspace.github.pollIntervalMinutes`, default 5) for newly-opened issues and pull requests. A repo watch shows up as a row in the same Watches view as folder watches — same unseen-count badge, same enable/disable/global/remove actions, same "click to open and clear the count" gesture, just pointed at a repo's GitHub page instead of a file. Draft PRs are included; edits/comments on an existing issue do not re-alert, only newly-opened items do.
+- Adding a repo watch now offers optional label and author filters — leave both blank to alert on every open issue/PR (unchanged), or narrow to items carrying one of a set of labels and/or opened by a specific GitHub user.
+- The "Watch GitHub Repo" prompt now prefills `owner/repo` from the active project's `origin` git remote when it points at GitHub, so watching the project you already have open is a single confirm.
+- Manage Watches now offers a "Change repository" action on repo watches, so you can retarget an existing watch's `owner/repo` without losing its label, alert scope, or filters (which a remove-and-re-add would).
+- A repo watch poll now logs a one-line warning to the "Saropa Workspace" output channel when GitHub's rate limit is close to running out (10 or fewer requests remaining), so several watched repos on a short poll interval give you a heads-up before fetches start silently failing instead of after.
+
+### Changed
+
+- The Launcher ("Quick Open") watch cards now render repo watches with the correct github glyph, kind text, and full `owner/repo` label instead of folder-watch defaults.
+
+### Fixed
+
+- Manage Watches: a disabled or global repo watch now shows the correct icon (eye-closed / globe) instead of always showing the github glyph regardless of state.
+- Adding a repo watch with different casing (`Facebook/react` vs `facebook/REACT`) no longer creates a duplicate — GitHub slugs are case-insensitive.
+- Pasting a slug with trailing whitespace into the "Watch GitHub Repo" input no longer triggers a false "invalid" validation error.
+- Removing, disabling, or scoping out a repo watch now actually cleans up its cached items from memory — an earlier pass wired the cleanup into the same path folder watches use, but a repo watch never travels that path (it has no live `FileSystemWatcher` to disarm), so the cleanup silently never ran for any repo watch.
+- The `/issues` and `/pulls` GitHub API calls now run in parallel instead of sequentially, halving per-repo scan latency.
+- A repo watch's `owner/repo` target no longer runs through the folder-containment check meant for filesystem paths — it could accidentally alert (or fail to alert) in a project whose folder name happened to collide with the slug.
+- A GitHub sign-in failure that isn't a plain decline (no auth provider registered, a network error mid-handshake) is now logged to the "Saropa Workspace" output channel instead of silently falling through to an unauthenticated fetch, which made a private repo's "never shows anything" behavior undiagnosable.
+- A repo-watch poll that throws outside the per-watch scan (rather than being caught and logged there already) is now caught and logged too, so a single unexpected failure can no longer silently stop the polling timer from rescheduling itself.
+- The toast's "Open" action and a repo-watch row's click-to-open now open the actual newest issue/PR — they previously picked by array position on a lexicographically-sorted composite key ("issue:9" sorted after "issue:80" as strings), which could open an older item instead of the newest one.
+- A repo watch added with no project folder open (e.g. from the Command Palette in an empty window) no longer alerts nowhere forever — it now defaults to global so it has a home, since a repo slug (unlike a folder watch) has no "containing project" to fall back to.
+- All repo watches now poll concurrently instead of one at a time, so N watched repos cost one poll tick's latency instead of N.
+- The case-insensitive duplicate-slug check for repo watches (`Facebook/react` vs `facebook/REACT`) is now also enforced at the storage layer, not just in the "Watch GitHub Repo" command — a future add path that stores a watch directly can no longer bypass it.
+- Adding two repo watches back to back (or a fast enable/disable toggle) could fire a duplicate pair of concurrent seed fetches for the same still-unseeded repo watch; now guarded.
+
+### Internal
+- `FolderWatch` gained an optional `kind` field (`"folder"` | `"repo"`); absent `kind` reads as `"folder"`, so every existing watch keeps behaving exactly as it did.
+
+---
+
 ## [1.9.0]
 
 Publish-script hardening and automation — the release tool now recovers from a diverged `origin/main` on its own, runs unattended for agents and CI, and can report its results as machine-readable JSON. Nothing user-visible in the extension itself changed. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/1.x/#v1-9-0)

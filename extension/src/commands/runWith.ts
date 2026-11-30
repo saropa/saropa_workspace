@@ -6,7 +6,7 @@ import { detectInterpreters } from "../exec/interpreterDetect";
 import { runShortcutCommand } from "./shortcutExecution";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
-import { handleMissingFile } from "./missingShortcut";
+import { existingFileUri } from "./missingShortcut";
 
 // "Run with…" — the fast path to choose how a pinned script runs. Detects the
 // interpreters actually installed for the file's type (the py launcher, versioned
@@ -36,9 +36,9 @@ export async function runWith(store: ShortcutStore, shortcut: Shortcut): Promise
     vscode.window.showInformationMessage(l10n("runWith.notFile"));
     return;
   }
-  const uri = store.resolveUri(shortcut);
+  // Checked before any prompt, so nothing is asked about a file that is not there.
+  const uri = await existingFileUri(store, shortcut, (s) => runWith(store, s));
   if (!uri) {
-    await handleMissingFile(store, shortcut);
     return;
   }
 
@@ -62,9 +62,11 @@ export async function runWith(store: ShortcutStore, shortcut: Shortcut): Promise
     return;
   }
 
-  // Merge over the existing exec so args / cwd / env / location are preserved — only the
-  // interpreter prefix changes.
-  await store.updateShortcutExec(shortcut, { ...shortcut.exec, command: resolved.command });
+  // Merge over the stored exec so args / cwd / env / location are preserved — only the
+  // interpreter prefix changes. Re-read, because the handed shortcut can be a one-off
+  // copy or predate an edit, and its values must not be saved.
+  const current = store.findShortcut(shortcut.id) ?? shortcut;
+  await store.updateShortcutExec(current, { ...current.exec, command: resolved.command });
   vscode.window.showInformationMessage(
     l10n("runWith.set", { name, interpreter: resolved.display })
   );

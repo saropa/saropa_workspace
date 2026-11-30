@@ -3,7 +3,7 @@ import * as path from "path";
 import { Shortcut, shortcutKind } from "../model/shortcut";
 import { ShortcutStore } from "../model/shortcutStore";
 import { l10n } from "../i18n/l10n";
-import { handleMissingFile } from "./missingShortcut";
+import { existingFileUri } from "./missingShortcut";
 import { isLink } from "./boardRuleText";
 
 // "Copy-Paste Template Shortcuts" (roadmap WOW #27). Duplicate a file shortcut's target into a
@@ -139,9 +139,9 @@ export async function useAsTemplate(store: ShortcutStore, shortcut: Shortcut): P
     vscode.window.showWarningMessage(l10n("template.notFile"));
     return;
   }
-  const uri = store.resolveUri(shortcut);
+  // Checked before any prompt, so nothing is asked about a file that is not there.
+  const uri = await existingFileUri(store, shortcut, (s) => useAsTemplate(store, s));
   if (!uri) {
-    await handleMissingFile(store, shortcut);
     return;
   }
   const ext = path.extname(uri.fsPath);

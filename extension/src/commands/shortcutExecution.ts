@@ -21,7 +21,7 @@ import {
 } from "../exec/promptTokens";
 import { l10n } from "../i18n/l10n";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
-import { fileExists, handleMissingFile } from "./missingShortcut";
+import { existingFileUri } from "./missingShortcut";
 import { orderedShortcuts } from "./shortcutRunPalette";
 
 // The run-execution hub: the single path every "run this shortcut" gesture funnels
@@ -112,11 +112,17 @@ export async function runShortcutCommand(
     await runAction(shortcut);
     return;
   }
-  const uri = store.resolveUri(shortcut);
   // A moved or deleted target cannot run: offer recovery instead of failing the
   // spawn with a cryptic shell error.
-  if (!uri || !(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => runShortcutCommand(store, s) });
+  const uri = await existingFileUri(store, shortcut, (s) => {
+    // Try Again is a deliberate second run, so the stray-double-trigger guard (which
+    // this attempt just armed) must not silently drop it. Only that guard is cleared:
+    // the retry does not carry a "Run anyway" force, so the single-instance guard
+    // applies to it again.
+    clearLastRunAt(s.id);
+    return runShortcutCommand(store, s);
+  });
+  if (!uri) {
     return;
   }
   // A shortcut with no way to execute (a text doc, markdown, image — anything without
@@ -284,13 +290,11 @@ export async function runShortcutOnDroppedFile(
   if (shortcutKind(shortcut) !== "file") {
     return;
   }
-  const uri = store.resolveUri(shortcut);
-  if (!uri || !(await fileExists(uri))) {
-    // The retry keeps the dropped file, so the same drop completes after re-pointing.
-    await handleMissingFile(store, shortcut, {
-      uri,
-      retry: (s) => runShortcutOnDroppedFile(store, s, droppedFsPath),
-    });
+  // The retry keeps the dropped file, so the same drop completes after re-pointing.
+  const uri = await existingFileUri(store, shortcut, (s) =>
+    runShortcutOnDroppedFile(store, s, droppedFsPath)
+  );
+  if (!uri) {
     return;
   }
   if (!isRunnable(shortcut, uri.fsPath)) {

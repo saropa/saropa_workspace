@@ -13,6 +13,7 @@ import {
   pathEquals,
   relativeToBase,
   relativeToBaseLoose,
+  relativeUriPath,
 } from "../utils/pathCompare";
 
 // --- Platform-independent behavior tests ---
@@ -110,3 +111,11 @@ if (isCaseInsensitiveFS()) {
     assert.equal(pathEquals("/src/Proj", "/src/proj"), false);
   });
 }
+
+test("relativeUriPath strips a folder's URI path and nothing that only shares its prefix", () => {
+  assert.equal(relativeUriPath("/org/repo", "/org/repo/src/a.ts"), "src/a.ts");
+  assert.equal(relativeUriPath("/org/repo/", "/org/repo/a.ts"), "a.ts");
+  assert.equal(relativeUriPath("/", "/a.ts"), "a.ts");
+  assert.equal(relativeUriPath("/org/repo", "/org/repo"), "");
+  assert.equal(relativeUriPath("/org/repo", "/org/repo-two/a.ts"), "org/repo-two/a.ts");
+});

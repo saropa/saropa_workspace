@@ -8,8 +8,7 @@ import {
 } from "./shortcut";
 
 import { parseGlobalPath } from "./shortcutPaths";
-import { relativeToBaseLoose } from "../utils/pathCompare";
-import { toPosixPath } from "../utils/movedFileSearch";
+import { relativeUriPath } from "../utils/pathCompare";
 import { RecipeResult } from "../recipes/detectors";
 
 import {
@@ -331,22 +330,11 @@ export abstract class ShortcutStoreBase {
     folder: vscode.WorkspaceFolder,
     uri: vscode.Uri
   ): string {
-    const base = folder.uri.fsPath;
-    // Case-insensitive-on-win32 prefix match (utils/pathCompare.ts): a
-    // workspace folder can be opened with different casing than a Uri resolved
-    // for a file inside it (case-insensitive NTFS), and an exact-case
-    // startsWith would wrongly treat that file as outside the folder. The
-    // "loose" (non-boundary-safe) variant is used deliberately here: callers
-    // either compose `uri` by joining onto `folder.uri` (recipes, mutation-core)
-    // or resolve containment via getWorkspaceFolder first (addShortcut), so a
-    // sibling-folder false match cannot occur in either path, and a boundary
-    // check would misfire when `uri.fsPath` mixes forward-slash joined
-    // segments with the OS separator in `base`. The stripped remainder keeps
-    // the ORIGINAL casing from uri.fsPath — only the comparison is normalized.
-    let rel = relativeToBaseLoose(uri.fsPath, base);
-    // Normalize separators and strip a leading slash so joinPath works on all OSes.
-    rel = toPosixPath(rel).replace(/^\/+/, "");
-    return rel;
+    // Compared on URI paths, so a remote or virtual folder stores the same relative
+    // text a local one does. Callers either compose `uri` by joining onto `folder.uri`
+    // or resolve containment with getWorkspaceFolder first; the stored text keeps the
+    // casing of `uri`, since only the comparison ignores case.
+    return relativeUriPath(folder.uri.path, uri.path);
   }
 
   protected newId(): string {

@@ -1,3 +1,4 @@
+import type * as vscode from "vscode";
 import {
   Shortcut,
   ShortcutExecConfig,
@@ -13,6 +14,32 @@ import { ShortcutStoreMutationCore } from "./shortcutStoreMutationCore";
 // only restore/promote-recipe, via ShortcutStoreRestore) purely to keep that file
 // under the project's line-count cap.
 export abstract class ShortcutStoreFieldUpdates extends ShortcutStoreMutationCore {
+  // Write a stored path string exactly as given. Only for putting back a string this
+  // same shortcut held (Undo): updateShortcutPath would re-derive it from a URI, which
+  // loses forms such as "./x" or "file://" and refuses a nested workspace folder.
+  async restoreShortcutPath(shortcut: Shortcut, storedPath: string): Promise<boolean> {
+    return this.mutateShortcut(shortcut, (target) => {
+      target.path = storedPath;
+    });
+  }
+
+  // The path as persisted right now, bypassing the cache, which is stale when a
+  // refresh failed after a write. `folder` is a project shortcut's owner, taken before
+  // the write since a failed refresh can leave the owner map empty.
+  async readStoredPath(
+    shortcut: Shortcut,
+    folder: vscode.WorkspaceFolder | undefined
+  ): Promise<string | undefined> {
+    if (shortcut.scope === "global") {
+      return this.readGlobalShortcuts().find((p) => p.id === shortcut.id)?.path;
+    }
+    if (!folder) {
+      return undefined;
+    }
+    const file = await this.readProjectFile(folder);
+    return file.pins.find((p) => p.id === shortcut.id)?.path;
+  }
+
   // Persist a shortcut's run configuration. Passing undefined clears it (the shortcut
   // reverts to interpreter-default behavior).
   async updateShortcutExec(

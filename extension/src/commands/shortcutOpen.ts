@@ -5,7 +5,7 @@ import { tappedShortcuts } from "../model/tappedShortcuts";
 import { telemetry } from "../exec/telemetry";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
-import { fileExists, handleMissingFile } from "./missingShortcut";
+import { existingFileUri } from "./missingShortcut";
 import { runShortcutCommand } from "./shortcutExecution";
 import { startTailFollow } from "./shortcutTailFollow";
 import { showActionInfo } from "./shortcutPeek";
@@ -47,11 +47,10 @@ export async function openShortcut(store: ShortcutStore, shortcut: Shortcut): Pr
     await showActionInfo(store, shortcut);
     return;
   }
-  const uri = store.resolveUri(shortcut);
   // Both an unresolvable path and an absent file go to the shared recovery prompt,
   // which opens the file again once it has been re-pointed.
-  if (!uri || !(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => openShortcut(store, s) });
+  const uri = await existingFileUri(store, shortcut, (s) => openShortcut(store, s));
+  if (!uri) {
     return;
   }
   // Masked / vault shortcut (WOW #26 — the screen-share guard): a stray click must never

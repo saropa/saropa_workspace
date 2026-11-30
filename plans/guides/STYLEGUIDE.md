@@ -1172,7 +1172,11 @@ A kind or status icon in a webview row (the Saropa HubGrid issue, PR and draft P
 
 ### 4.24 A moved file is reported once, with the fix attached
 
-Every action that finds a shortcut's file missing calls `handleMissingFile` (`commands/missingShortcut.ts`), never its own warning. A found replacement is always confirmed with its path shown, even when there is only one; several are listed nearest the old location first; backing out says the shortcut was not changed; and the saved confirmation offers **Try Again** to repeat the action rather than repeating it unasked.
+Every action that finds a shortcut's file missing calls `handleMissingFile` (`commands/missingShortcut.ts`), never its own warning. A found replacement is always confirmed with its path shown, even when there is only one; several are listed nearest the old location first; backing out says the shortcut was not changed; and the saved confirmation offers **Try Again** to repeat the action rather than repeating it unasked. Dismissing the "no file found" message counts as backing out. An action gets the file through `existingFileUri`, which a test enforces. A cut pick list says how many of how many it shows and ends with the by-hand entry.
+
+### 4.25 A follow-on bulk fix is offered beside the first result, never in front of it
+
+When one fix reveals that other items need the same one, raise the first result and its action first, then make one separate offer naming the count and listing each item with its new value. It is non-modal while the list fits a notification (1000 characters) and a dialog with the list as detail past that: nothing the confirmation did not show is changed. Declining names what was left unchanged. The result names what was and was not saved and offers **Undo** whenever anything was written.
 
 ---
 

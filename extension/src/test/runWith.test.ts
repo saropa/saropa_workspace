@@ -139,6 +139,14 @@ test("choosing the default clears the interpreter but keeps the other run settin
   assert.equal(__warningMessages().length, 1, "the follow-up run is stopped by the already-running guard");
 });
 
+test("a handed one-off or outdated copy never has its run settings saved", async () => {
+  const shortcut = await addShortcut("notes.zzz", { cwd: "sub" });
+  holdRunning(shortcut.id);
+  pickLabel((r) => r.label.includes("Run directly"));
+  await runWith(store, { ...shortcut, exec: { args: ["--once"] } });
+  assert.deepEqual({ ...store.findShortcut(shortcut.id)!.exec }, { cwd: "sub", command: "" });
+});
+
 test("choosing Run directly stores an empty command", async () => {
   const shortcut = await addShortcut("notes.zzz");
   holdRunning(shortcut.id);
@@ -209,4 +217,14 @@ test("a detected interpreter that is not the current one has no tick", {
   } finally {
     nodeFs.rmSync(bin, { recursive: true, force: true });
   }
+});
+
+test("a file that no longer exists gets the recovery warning instead of the interpreter list", async () => {
+  const shortcut = await addShortcut("notes.zzz");
+  nodeFs.rmSync(`${dir}/notes.zzz`);
+  const seen: Row[][] = [];
+  pickLabel(() => false, seen);
+  await runWith(store, shortcut);
+  assert.deepEqual(__warningMessages(), ["Can't open notes.zzz — the file no longer exists at notes.zzz."]);
+  assert.deepEqual(seen, []);
 });

@@ -19,8 +19,29 @@ const EXCLUDED_DIRS: readonly string[] = [
   "__pycache__",
 ];
 
-/** The exclude glob handed to the file search, built from the same list the filter uses. */
-export const SEARCH_EXCLUDE_GLOB = `**/{${EXCLUDED_DIRS.join(",")}}/**`;
+/**
+ * The folders to skip for a file that used to live at `oldPath`. A folder the old path
+ * already ran through is not skipped: a file kept under "build" or "out" on purpose
+ * would otherwise be unfindable after moving within it.
+ */
+export function excludedDirsFor(oldPath: string, ignoreCase: boolean): readonly string[] {
+  const used = dirSegments(oldPath, ignoreCase);
+  return EXCLUDED_DIRS.filter((dir) => !used.includes(dir));
+}
+
+/**
+ * The exclude glob handed to the file search; null excludes nothing at all. An explicit
+ * glob (or null) replaces the editor's default excludes, and findFiles does not consult
+ * `search.exclude`: the list above is the only filter, so a folder hidden from text
+ * search can still hold the moved file.
+ */
+export function excludeGlob(dirs: readonly string[]): string | null {
+  if (dirs.length === 0) {
+    return null;
+  }
+  // A one-item brace group is not reliably expanded, so a lone name is written plain.
+  return dirs.length === 1 ? `**/${dirs[0]}/**` : `**/{${dirs.join(",")}}/**`;
+}
 
 /**
  * A glob matching a file of this name at any depth. Glob metacharacters become `?`
@@ -61,10 +82,13 @@ export function toPosixPath(value: string): string {
 }
 
 /** Whether a folder-relative path runs through an excluded folder. */
-export function isExcludedPath(relativePath: string): boolean {
+export function isExcludedPath(
+  relativePath: string,
+  excluded: readonly string[] = EXCLUDED_DIRS
+): boolean {
   // The last segment is the file itself: a file literally named "build" is not excluded.
   const dirs = toPosixPath(relativePath).split("/").slice(0, -1);
-  return dirs.some((segment) => EXCLUDED_DIRS.includes(segment));
+  return dirs.some((segment) => excluded.includes(segment));
 }
 
 // Directory segments of a path (the file name dropped), folded for comparison.

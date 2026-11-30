@@ -20,6 +20,7 @@ import {
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
 import { ShortcutStore } from "../model/shortcutStore";
+import { GLOBAL_STATE_KEY } from "../model/shortcutStoreShared";
 import { DEFAULT_SET_NAME } from "../model/shortcut";
 import type { Uri as VscodeUri } from "vscode";
 
@@ -122,4 +123,31 @@ test("with recipes disabled, no recipe groups or recipe pins are published", asy
   await flush();
   assert.deepEqual(store.getRecipeGroups(), []);
   assert.deepEqual(store.getRecipeShortcuts(), []);
+});
+
+test("a refresh requested during a pass resolves only after a later pass has run", async () => {
+  // A caller that just wrote re-reads the cache as soon as refresh() resolves, so
+  // joining a pass that already read the old data must not resolve early.
+  const context = fakeContext();
+  const store = new ShortcutStore(context);
+  await store.init();
+  let joined: Promise<void> | undefined;
+  let requested = false;
+  let seen = -1;
+  // The listener runs at the end of the first pass, while it still counts as running.
+  const sub = store.onDidChange(() => {
+    if (requested) {
+      return;
+    }
+    requested = true;
+    void context.globalState.update(GLOBAL_STATE_KEY, [{ id: "late", path: "/x/late.ts", order: 0 }]);
+    joined = store.refresh().then(() => {
+      seen = store.getGlobalShortcuts().length;
+    });
+  });
+  await store.refresh();
+  sub.dispose();
+  assert.equal(store.getGlobalShortcuts().length, 1, "the first caller waits for the pending pass too");
+  await joined;
+  assert.equal(seen, 1);
 });

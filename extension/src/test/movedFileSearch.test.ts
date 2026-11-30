@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  excludeGlob,
+  excludedDirsFor,
   fileNameGlob,
   isExcludedPath,
   isSameFileName,
@@ -58,4 +60,20 @@ test("candidates are ordered nearest the old location first", () => {
 test("ranking follows the filesystem's case rule", () => {
   const ranked = rankByCloseness("Lib/x.ts", ["abc/x.ts", "lib/sub/x.ts"], (c) => c, true);
   assert.equal(ranked[0], "lib/sub/x.ts");
+});
+
+test("a folder the old path ran through is searched, the rest stay excluded", () => {
+  const dirs = excludedDirsFor("Build/gen/x.ts", true);
+  assert.equal(dirs.includes("build"), false);
+  assert.equal(dirs.includes("dist"), true);
+  assert.equal(isExcludedPath("build/new/x.ts", dirs), false);
+  assert.equal(isExcludedPath("dist/x.ts", dirs), true);
+  // A file merely named like an excluded folder does not lift the exclusion.
+  assert.equal(excludedDirsFor("scripts/out", false).includes("out"), true);
+});
+
+test("the exclude glob handles several, one and no folders", () => {
+  assert.equal(excludeGlob(["a", "b"]), "**/{a,b}/**");
+  assert.equal(excludeGlob(["a"]), "**/a/**");
+  assert.equal(excludeGlob([]), null);
 });

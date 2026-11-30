@@ -45,6 +45,8 @@ function shortcut(partial: Record<string, unknown>): Shortcut {
 }
 
 function fileShortcut(name: string, exec?: Record<string, unknown>, extra: Record<string, unknown> = {}): Shortcut {
+  // The target has to exist: a missing file gets the recovery warning instead of a report.
+  nodeFs.writeFileSync(`${dir}/${name}`, "x");
   return shortcut({ path: `${dir}/${name}`, exec, ...extra });
 }
 
@@ -208,5 +210,11 @@ test("canceling a prompt renders nothing and says so", async () => {
 test("a project shortcut that cannot be resolved warns and renders nothing", async () => {
   await simulateRun(store, shortcut({ scope: "project", path: "nowhere/x.py" }));
   assert.deepEqual(__warningMessages(), ["File not found: nowhere/x.py"]);
+  assert.deepEqual(__recordedCommands(), []);
+});
+
+test("a file that no longer exists gets the recovery warning and renders nothing", async () => {
+  await simulateRun(store, shortcut({ path: `${dir}/gone.py` }));
+  assert.deepEqual(__warningMessages(), [`Can't open Thing — the file no longer exists at ${dir}/gone.py.`]);
   assert.deepEqual(__recordedCommands(), []);
 });

@@ -55,10 +55,13 @@ export function __setWorkspaceFolders(next: WorkspaceFolder[] | undefined): void
 // (the store's "offer global instead" branch).
 function ownerFolder(uri: Uri): WorkspaceFolder | undefined {
   const target = uri.fsPath.replace(/\\/g, "/");
-  return (folders ?? []).find((f) => {
-    const base = f.uri.fsPath.replace(/\\/g, "/").replace(/\/+$/, "");
-    return target === base || target.startsWith(base + "/");
-  });
+  // Like the real call, nested folders resolve to the innermost one (the longest base).
+  return (folders ?? [])
+    .filter((f) => {
+      const base = f.uri.fsPath.replace(/\\/g, "/").replace(/\/+$/, "");
+      return target === base || target.startsWith(base + "/");
+    })
+    .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0];
 }
 
 // Settable configuration. Keyed by the full "section.key" the store requests; an
@@ -133,7 +136,18 @@ export function __getConfig(section: string, key: string): unknown {
 // shape for stat/readFile on an absent path.
 const fsApi = {
   async stat(uri: Uri): Promise<{ type: number; size: number; ctime: number; mtime: number }> {
-    const s = nodeFs.statSync(uri.fsPath);
+    let s: nodeFs.Stats;
+    try {
+      s = nodeFs.statSync(uri.fsPath);
+    } catch (err) {
+      // The real API reports an absent path as FileNotFound, which product code reads to
+      // tell "missing" from "unreachable". The node message is left as it was.
+      const failure = err as NodeJS.ErrnoException;
+      if (failure.code === "ENOENT") {
+        failure.code = "FileNotFound";
+      }
+      throw failure;
+    }
     // Like the real API, a link reports the type of its target plus the SymbolicLink bit.
     const link = nodeFs.lstatSync(uri.fsPath).isSymbolicLink() ? FileType.SymbolicLink : 0;
     return {

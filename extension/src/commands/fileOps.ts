@@ -5,14 +5,32 @@ import { Shortcut, shortcutKind, ShortcutScope } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { l10n } from "../i18n/l10n";
-import { fileExists, handleMissingFile } from "./missingShortcut";
+import { existingFileUri, fileExists, handleMissingFile } from "./missingShortcut";
 
-// Resolve a file shortcut to its on-disk URI, surfacing the same warnings the open/run
-// paths use when the shortcut is not a file or cannot be resolved. Returns undefined
-// (after showing the message) when there is nothing to act on.
+// True for a file shortcut; otherwise warns by name, since there is no file to act on.
+function isFileShortcut(shortcut: Shortcut): boolean {
+  if (shortcutKind(shortcut) === "file") {
+    return true;
+  }
+  vscode.window.showWarningMessage(l10n("fileOps.notFile", { name: shortcutDisplayName(shortcut) }));
+  return false;
+}
+
+// For an operation that reads or changes the shortcut's own file: the URI only when the
+// file is there, with the shared recovery prompt otherwise.
+async function existingOperand(
+  store: ShortcutStore,
+  shortcut: Shortcut,
+  retry: (updated: Shortcut) => Promise<void>
+): Promise<vscode.Uri | undefined> {
+  return isFileShortcut(shortcut) ? existingFileUri(store, shortcut, retry) : undefined;
+}
+
+// Resolve WITHOUT checking the file exists, for the two operations that must not use the
+// shared check: New File needs only the folder, and Lock rejects a remote file before
+// any disk access. Returns undefined (after showing the message) with nothing to act on.
 function resolveFileShortcut(store: ShortcutStore, shortcut: Shortcut): vscode.Uri | undefined {
-  if (shortcutKind(shortcut) !== "file") {
-    vscode.window.showWarningMessage(l10n("fileOps.notFile", { name: shortcutDisplayName(shortcut) }));
+  if (!isFileShortcut(shortcut)) {
     return undefined;
   }
   const uri = store.resolveUri(shortcut);
@@ -106,12 +124,8 @@ export async function newFileHere(store: ShortcutStore, shortcut: Shortcut): Pro
 // rewrites the file's identifiers; this is a plain copy for when the user just wants
 // another one.
 export async function duplicateFile(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
-  const uri = resolveFileShortcut(store, shortcut);
+  const uri = await existingOperand(store, shortcut, (s) => duplicateFile(store, s));
   if (!uri) {
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => duplicateFile(store, s) });
     return;
   }
   const dir = vscode.Uri.joinPath(uri, "..");
@@ -142,12 +156,8 @@ export async function duplicateFile(store: ShortcutStore, shortcut: Shortcut): P
 // happened, and updateShortcutPath is a pure metadata write that does not fail for an
 // in-folder target.
 export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
-  const uri = resolveFileShortcut(store, shortcut);
+  const uri = await existingOperand(store, shortcut, (s) => renameFileOnDisk(store, s));
   if (!uri) {
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => renameFileOnDisk(store, s) });
     return;
   }
   const dir = vscode.Uri.joinPath(uri, "..");
@@ -189,12 +199,8 @@ export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut)
 // somewhere the user chose, which may be outside the workspace; they can add it from
 // there if they want.
 export async function copyFileTo(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
-  const uri = resolveFileShortcut(store, shortcut);
+  const uri = await existingOperand(store, shortcut, (s) => copyFileTo(store, s));
   if (!uri) {
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => copyFileTo(store, s) });
     return;
   }
   const picked = await vscode.window.showOpenDialog({
@@ -234,15 +240,11 @@ export async function copyFileTo(store: ShortcutStore, shortcut: Shortcut): Prom
 // file is recoverable from the OS trash, so this is not the irreversible operation a
 // hard delete would be.
 export async function deleteFile(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
-  const uri = resolveFileShortcut(store, shortcut);
+  const uri = await existingOperand(store, shortcut, (s) => deleteFile(store, s));
   if (!uri) {
     return;
   }
   const fileName = uri.path.split("/").pop() ?? uri.fsPath;
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => deleteFile(store, s) });
-    return;
-  }
   const confirm = l10n("fileOps.deleteConfirmAction");
   const choice = await vscode.window.showWarningMessage(
     l10n("fileOps.deleteConfirm", { name: fileName }),
