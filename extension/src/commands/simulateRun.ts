@@ -10,6 +10,7 @@ import {
   cloneWithResolvedTokens,
 } from "../exec/promptTokens";
 import { l10n } from "../i18n/l10n";
+import { handleMissingFile } from "./missingShortcut";
 
 // "Simulate Run" (Dry Run / Audit Mode, roadmap WOW #11). A shared or complex shortcut
 // — a multi-step macro, a run config full of $tokens and ${prompt:...} — is risky
@@ -93,7 +94,7 @@ export async function simulateRun(store: ShortcutStore, shortcut: Shortcut): Pro
 
   const uri = store.resolveUri(shortcut);
   if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+    await handleMissingFile(store, shortcut);
     return;
   }
 

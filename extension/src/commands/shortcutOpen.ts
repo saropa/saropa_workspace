@@ -5,96 +5,15 @@ import { tappedShortcuts } from "../model/tappedShortcuts";
 import { telemetry } from "../exec/telemetry";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
+import { fileExists, handleMissingFile } from "./missingShortcut";
 import { runShortcutCommand } from "./shortcutExecution";
 import { startTailFollow } from "./shortcutTailFollow";
 import { showActionInfo } from "./shortcutPeek";
 
-// The single-click "open" surface for a shortcut: resolving/opening its file (with
-// missing-file recovery and relocate), the masked-file reveal gate, and the line-jump
-// flash. Split out of shortcutInteraction.ts; tail-follow and the non-file info modal
+// The single-click "open" surface for a shortcut: resolving/opening its file, the
+// masked-file reveal gate, and the line-jump flash. Missing-file recovery lives in
+// missingShortcut.ts. Split out of shortcutInteraction.ts; tail-follow and the non-file info modal
 // live in their own sibling files since openShortcut hands off to both.
-
-// Whether a file exists on disk right now. The store's cached missing-set flags
-// the shortcut in the tree, but a click re-checks authoritatively here so a file
-// restored (or moved back) since the last refresh still opens without a stale
-// "missing" verdict.
-export async function fileExists(uri: vscode.Uri): Promise<boolean> {
-  try {
-    await vscode.workspace.fs.stat(uri);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// A shortcut whose target file is gone: instead of letting VS Code surface a raw
-// "cannot open file" error, name the shortcut and offer the useful next steps — relocate
-// it to the moved/renamed file, remove the dead shortcut, or open the folder it used to
-// live in (to find the file). The shortcut is never auto-removed: a deletion is often
-// transient (a branch switch, a regenerated artifact), and project shortcuts are shared
-// via the repo.
-export async function handleMissingFile(
-  store: ShortcutStore,
-  shortcut: Shortcut,
-  uri: vscode.Uri
-): Promise<void> {
-  const name = shortcutDisplayName(shortcut);
-  const relocate = l10n("pin.missing.relocate");
-  const remove = l10n("pin.missing.unpin");
-  const reveal = l10n("pin.missing.reveal");
-  // Relocate leads: re-pointing a moved/renamed file keeps the shortcut (and its run
-  // config, schedule, icon) intact, the better fix when the file still exists
-  // somewhere; Remove and Show in Folder follow as the give-up / go-look paths.
-  const choice = await vscode.window.showWarningMessage(
-    l10n("pin.missing.message", { name, path: shortcut.path }),
-    relocate,
-    remove,
-    reveal
-  );
-  if (choice === relocate) {
-    await relocateShortcut(store, shortcut);
-  } else if (choice === remove) {
-    // Per-shortcut tracking data is cleared centrally by the store's
-    // onDidRemoveShortcut subscriber (extension.ts) — removeShortcut fires that
-    // event, so no per-call-site cleanup is needed here (BUG-011 follow-up).
-    await store.removeShortcut(shortcut);
-    vscode.window.showInformationMessage(l10n("pin.removed", { name }));
-  } else if (choice === reveal) {
-    // The file is gone, so reveal its parent folder (where it used to be) rather
-    // than the missing file itself — revealFileInOS on a non-existent path is
-    // unreliable across platforms.
-    const parent = vscode.Uri.joinPath(uri, "..");
-    await vscode.commands.executeCommand("revealFileInOS", parent);
-  }
-}
-
-// Re-point a shortcut at a file the user picks — the one-click fix for a moved/renamed
-// target. The shortcut keeps its id, run config, schedule, and icon; only its path
-// changes. A project shortcut must land inside its owning workspace folder (its stored
-// path is folder-relative); a file chosen elsewhere is rejected with a message
-// naming why, so the gesture never silently writes an unresolvable path.
-async function relocateShortcut(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
-  const name = shortcutDisplayName(shortcut);
-  const picked = await vscode.window.showOpenDialog({
-    canSelectMany: false,
-    openLabel: l10n("pin.missing.relocateOpenLabel"),
-    title: l10n("pin.missing.relocateTitle", { name }),
-  });
-  if (!picked || picked.length === 0) {
-    return;
-  }
-  const target = picked[0];
-  const ok = await store.updateShortcutPath(shortcut, target);
-  const fileName = target.path.split("/").pop() ?? target.fsPath;
-  if (ok) {
-    vscode.window.showInformationMessage(
-      l10n("pin.relocated", { name, file: fileName })
-    );
-  } else {
-    // The only rejection path is a project shortcut pointed outside its workspace folder.
-    vscode.window.showWarningMessage(l10n("pin.relocateOutsideFolder", { name }));
-  }
-}
 
 // The single-click entry point for a shortcut: a url opens directly (safe and instant,
 // so it follows the file gesture), any other non-file recipe shows its info panel instead
@@ -129,12 +48,10 @@ export async function openShortcut(store: ShortcutStore, shortcut: Shortcut): Pr
     return;
   }
   const uri = store.resolveUri(shortcut);
-  if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, uri);
+  // Both an unresolvable path and an absent file go to the shared recovery prompt,
+  // which opens the file again once it has been re-pointed.
+  if (!uri || !(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => openShortcut(store, s) });
     return;
   }
   // Masked / vault shortcut (WOW #26 — the screen-share guard): a stray click must never

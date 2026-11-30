@@ -5,8 +5,8 @@ import * as nodePath from "node:path";
 import { Uri, RelativePattern } from "./vscodeTypes";
 
 // Convert a VS Code glob to a RegExp anchored to a folder-relative POSIX path.
-// Handles the constructs the auto-shortcut patterns use: `**` (any depth), `*` (one
-// segment), `?` (one char). Enough to expand a real glob against the temp tree;
+// Handles the constructs the tested patterns use: `**` (any depth), `*` (one segment),
+// `?` (one char), `[ab]` (one of). Enough to expand a real glob against the temp tree;
 // literal patterns never reach here (the store stats those directly).
 export function globToRegExp(glob: string): RegExp {
   let re = "";
@@ -26,6 +26,11 @@ export function globToRegExp(glob: string): RegExp {
       } else {
         re += "[^/]*";
       }
+    } else if (c === "[" && glob.indexOf("]", i + 2) > 0) {
+      // A character class; a "]" right after "[" is a literal member, so search past it.
+      const end = glob.indexOf("]", i + 2);
+      re += "[" + glob.slice(i + 1, end).replace(/[\\\]^]/g, "\\$&") + "]";
+      i = end;
     } else if (c === "?") {
       re += "[^/]";
     } else if ("\\^$.|+()[]{}".includes(c)) {

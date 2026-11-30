@@ -1169,6 +1169,11 @@ A NO-GO or UNVERIFIED light is never shown alone: the first concrete cause sits 
 ### 4.23 A row's kind icon sits beside its text, and "nothing here" is only said after a read
 
 A kind or status icon in a webview row (the Saropa HubGrid issue, PR and draft PR icons are the model) is an inline SVG drawn with `currentColor`, marked `aria-hidden`, with the kind still written as text beside it, so color and shape are never the only cue. In a list filled by polling, a message about one source never says that source has nothing until a read of it has succeeded; before that it says the source has not been polled. When nothing is cached from any source, the list shows its general empty message with the add action instead.
+
+### 4.24 A moved file is reported once, with the fix attached
+
+Every action that finds a shortcut's file missing calls `handleMissingFile` (`commands/missingShortcut.ts`), never its own warning. A found replacement is always confirmed with its path shown, even when there is only one; several are listed nearest the old location first; backing out says the shortcut was not changed; and the saved confirmation offers **Try Again** to repeat the action rather than repeating it unasked.
+
 ---
 
 ## Maintaining this guide

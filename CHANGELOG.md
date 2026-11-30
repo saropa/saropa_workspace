@@ -47,6 +47,18 @@ cspell:disable
 
 ---
 
+## [Unreleased]
+
+A shortcut whose file moved can now find it again.
+
+### Added
+
+- When a shortcut's file is missing, the warning now offers **Search Project**: it looks for a file of the same name in the shortcut's project, shows the new path to confirm (or a list, nearest first), saves it and offers to try the action again.
+
+### Changed
+
+- Duplicate, Rename, Copy, Delete and Lock on a missing file now show the same recovery warning as open and run, in place of a plain "File not found" message.
+
 ## [2.14.0]
 
 Saropa Translate, the new translation tool, joins the Saropa Suite features.  Saropa HubGrid now tells you when a GitHub rate limit lifts. Bundled scripts now work on your open project, routines report their failures, and the rating request appears just once. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-14-0)

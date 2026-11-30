@@ -5,7 +5,7 @@ import { tappedShortcuts } from "../model/tappedShortcuts";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
 import { runShortcutCommand } from "./shortcutExecution";
-import { fileExists, handleMissingFile } from "./shortcutOpen";
+import { fileExists, handleMissingFile } from "./missingShortcut";
 
 // The peek-without-leaving-the-editor surface, and the modal that describes a non-file
 // shortcut's action before running it. Split out of shortcutInteraction.ts.
@@ -29,12 +29,8 @@ export async function peekShortcut(store: ShortcutStore, shortcut: Shortcut): Pr
     return;
   }
   const uri = store.resolveUri(shortcut);
-  if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, uri);
+  if (!uri || !(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => peekShortcut(store, s) });
     return;
   }
   const editor = vscode.window.activeTextEditor;

@@ -21,7 +21,7 @@ import {
 } from "../exec/promptTokens";
 import { l10n } from "../i18n/l10n";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
-import { fileExists, handleMissingFile } from "./shortcutOpen";
+import { fileExists, handleMissingFile } from "./missingShortcut";
 import { orderedShortcuts } from "./shortcutRunPalette";
 
 // The run-execution hub: the single path every "run this shortcut" gesture funnels
@@ -113,14 +113,10 @@ export async function runShortcutCommand(
     return;
   }
   const uri = store.resolveUri(shortcut);
-  if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
-    return;
-  }
-  // A deleted target cannot run: offer Remove / Reveal instead of failing the
+  // A moved or deleted target cannot run: offer recovery instead of failing the
   // spawn with a cryptic shell error.
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, uri);
+  if (!uri || !(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => runShortcutCommand(store, s) });
     return;
   }
   // A shortcut with no way to execute (a text doc, markdown, image — anything without
@@ -289,12 +285,12 @@ export async function runShortcutOnDroppedFile(
     return;
   }
   const uri = store.resolveUri(shortcut);
-  if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
-    return;
-  }
-  if (!(await fileExists(uri))) {
-    await handleMissingFile(store, shortcut, uri);
+  if (!uri || !(await fileExists(uri))) {
+    // The retry keeps the dropped file, so the same drop completes after re-pointing.
+    await handleMissingFile(store, shortcut, {
+      uri,
+      retry: (s) => runShortcutOnDroppedFile(store, s, droppedFsPath),
+    });
     return;
   }
   if (!isRunnable(shortcut, uri.fsPath)) {

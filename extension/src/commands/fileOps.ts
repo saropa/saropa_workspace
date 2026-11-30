@@ -5,6 +5,7 @@ import { Shortcut, shortcutKind, ShortcutScope } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { l10n } from "../i18n/l10n";
+import { fileExists, handleMissingFile } from "./missingShortcut";
 
 // Resolve a file shortcut to its on-disk URI, surfacing the same warnings the open/run
 // paths use when the shortcut is not a file or cannot be resolved. Returns undefined
@@ -16,21 +17,11 @@ function resolveFileShortcut(store: ShortcutStore, shortcut: Shortcut): vscode.U
   }
   const uri = store.resolveUri(shortcut);
   if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+    // Reports and returns at once: with no uri there is nothing to wait on.
+    void handleMissingFile(store, shortcut);
     return undefined;
   }
   return uri;
-}
-
-// Whether a URI already exists on disk. Used to avoid clobbering a file with a copy
-// or rename — an overwritten file is unrecoverable from here.
-async function exists(uri: vscode.Uri): Promise<boolean> {
-  try {
-    await vscode.workspace.fs.stat(uri);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // Find a non-colliding "<base> <suffix>[ n]<ext>" URI in a directory, so Duplicate
@@ -46,7 +37,7 @@ async function uniqueSiblingUri(
   for (let n = 1; n <= 1000; n++) {
     const tag = n === 1 ? suffix : `${suffix} ${n}`;
     const candidate = vscode.Uri.joinPath(dir, `${base} ${tag}${ext}`);
-    if (!(await exists(candidate))) {
+    if (!(await fileExists(candidate))) {
       return candidate;
     }
   }
@@ -96,7 +87,7 @@ export async function newFileHere(store: ShortcutStore, shortcut: Shortcut): Pro
     return;
   }
   const target = vscode.Uri.joinPath(dir, name.trim());
-  if (await exists(target)) {
+  if (await fileExists(target)) {
     vscode.window.showWarningMessage(
       l10n("fileOps.exists", { name: name.trim() })
     );
@@ -119,8 +110,8 @@ export async function duplicateFile(store: ShortcutStore, shortcut: Shortcut): P
   if (!uri) {
     return;
   }
-  if (!(await exists(uri))) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+  if (!(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => duplicateFile(store, s) });
     return;
   }
   const dir = vscode.Uri.joinPath(uri, "..");
@@ -155,8 +146,8 @@ export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut)
   if (!uri) {
     return;
   }
-  if (!(await exists(uri))) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+  if (!(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => renameFileOnDisk(store, s) });
     return;
   }
   const dir = vscode.Uri.joinPath(uri, "..");
@@ -176,7 +167,7 @@ export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut)
     return;
   }
   const target = vscode.Uri.joinPath(dir, input.trim());
-  if (await exists(target)) {
+  if (await fileExists(target)) {
     vscode.window.showWarningMessage(
       l10n("fileOps.exists", { name: input.trim() })
     );
@@ -202,8 +193,8 @@ export async function copyFileTo(store: ShortcutStore, shortcut: Shortcut): Prom
   if (!uri) {
     return;
   }
-  if (!(await exists(uri))) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+  if (!(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => copyFileTo(store, s) });
     return;
   }
   const picked = await vscode.window.showOpenDialog({
@@ -218,7 +209,7 @@ export async function copyFileTo(store: ShortcutStore, shortcut: Shortcut): Prom
   }
   const fileName = uri.path.split("/").pop() ?? uri.fsPath;
   const target = vscode.Uri.joinPath(picked[0], fileName);
-  if (await exists(target)) {
+  if (await fileExists(target)) {
     vscode.window.showWarningMessage(l10n("fileOps.exists", { name: fileName }));
     return;
   }
@@ -248,8 +239,8 @@ export async function deleteFile(store: ShortcutStore, shortcut: Shortcut): Prom
     return;
   }
   const fileName = uri.path.split("/").pop() ?? uri.fsPath;
-  if (!(await exists(uri))) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+  if (!(await fileExists(uri))) {
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => deleteFile(store, s) });
     return;
   }
   const confirm = l10n("fileOps.deleteConfirmAction");
@@ -316,7 +307,7 @@ export async function toggleFileLock(store: ShortcutStore, shortcut: Shortcut): 
   } catch {
     // Missing/unreadable target: same stance as the other file ops — name it and stop
     // rather than failing the chmod with a cryptic errno.
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+    await handleMissingFile(store, shortcut, { uri, retry: (s) => toggleFileLock(store, s) });
     return;
   }
   const currentlyWritable = (mode & OWNER_WRITE) !== 0;

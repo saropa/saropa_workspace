@@ -9,6 +9,7 @@ import {
 
 import { parseGlobalPath } from "./shortcutPaths";
 import { relativeToBaseLoose } from "../utils/pathCompare";
+import { toPosixPath } from "../utils/movedFileSearch";
 import { RecipeResult } from "../recipes/detectors";
 
 import {
@@ -344,7 +345,7 @@ export abstract class ShortcutStoreBase {
     // the ORIGINAL casing from uri.fsPath — only the comparison is normalized.
     let rel = relativeToBaseLoose(uri.fsPath, base);
     // Normalize separators and strip a leading slash so joinPath works on all OSes.
-    rel = rel.replace(/\\/g, "/").replace(/^\/+/, "");
+    rel = toPosixPath(rel).replace(/^\/+/, "");
     return rel;
   }
 

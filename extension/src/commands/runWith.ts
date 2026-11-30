@@ -6,6 +6,7 @@ import { detectInterpreters } from "../exec/interpreterDetect";
 import { runShortcutCommand } from "./shortcutExecution";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
+import { handleMissingFile } from "./missingShortcut";
 
 // "Run with…" — the fast path to choose how a pinned script runs. Detects the
 // interpreters actually installed for the file's type (the py launcher, versioned
@@ -37,7 +38,7 @@ export async function runWith(store: ShortcutStore, shortcut: Shortcut): Promise
   }
   const uri = store.resolveUri(shortcut);
   if (!uri) {
-    vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+    await handleMissingFile(store, shortcut);
     return;
   }
 

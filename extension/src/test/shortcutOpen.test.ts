@@ -101,7 +101,7 @@ test("a shortcut that cannot be resolved warns with its stored path", async () =
   assert.deepEqual(__warningMessages(), ["File not found: no/folder.txt"]);
 });
 
-test("a missing file offers relocate, remove and show in folder, and dismissing does nothing", async () => {
+test("a missing file offers search, relocate, remove and show in folder, and dismissing does nothing", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
   let buttons: string[] = [];
@@ -111,7 +111,7 @@ test("a missing file offers relocate, remove and show in folder, and dismissing 
   });
   await openShortcut(store, file);
   assert.deepEqual(__warningMessages(), ["Can't open gone.txt — the file no longer exists at gone.txt."]);
-  assert.deepEqual(buttons, ["Relocate...", "Remove", "Show in Folder"]);
+  assert.deepEqual(buttons, ["Search Project", "Relocate...", "Remove", "Show in Folder"]);
   assert.deepEqual(__openedDocuments(), []);
   assert.equal(store.findShortcut(file.id) !== undefined, true);
 });
@@ -119,7 +119,7 @@ test("a missing file offers relocate, remove and show in folder, and dismissing 
 test("Remove drops the dead shortcut and says so", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
-  __setWarningAnswer((_m, items) => items[1]);
+  __setWarningAnswer((_m, items) => items[2]);
   await openShortcut(store, file);
   assert.equal(store.findShortcut(file.id), undefined);
   assert.deepEqual(__infoMessages(), ["Removed gone.txt"]);
@@ -128,7 +128,7 @@ test("Remove drops the dead shortcut and says so", async () => {
 test("Show in Folder reveals the parent folder of the missing file", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
-  __setWarningAnswer((_m, items) => items[2]);
+  __setWarningAnswer((_m, items) => items[3]);
   await openShortcut(store, file);
   const [call] = __recordedCommands();
   assert.equal(call.command, "revealFileInOS");
@@ -139,7 +139,7 @@ test("Relocate re-points the shortcut to the picked file inside the project", as
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
   nodeFs.writeFileSync(`${dir}/moved.txt`, "x");
-  __setWarningAnswer((_m, items) => items[0]);
+  __setWarningAnswer((_m, items) => items[1]);
   __setOpenDialogHandler(async () => [Uri.file(`${dir}/moved.txt`)]);
   await openShortcut(store, file);
   assert.equal(store.findShortcut(file.id)!.path, "moved.txt");
@@ -149,7 +149,7 @@ test("Relocate re-points the shortcut to the picked file inside the project", as
 test("Relocate to a file outside the project is refused and the path is kept", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
-  __setWarningAnswer((m, items) => (m.startsWith("Can't open") ? items[0] : undefined));
+  __setWarningAnswer((m, items) => (m.startsWith("Can't open") ? items[1] : undefined));
   __setOpenDialogHandler(async () => [Uri.file("/elsewhere/else.txt")]);
   await openShortcut(store, file);
   assert.equal(store.findShortcut(file.id)!.path, "gone.txt");
@@ -159,7 +159,7 @@ test("Relocate to a file outside the project is refused and the path is kept", a
 test("Relocate with the dialog canceled changes nothing", async () => {
   const file = await addFile("gone.txt");
   nodeFs.rmSync(`${dir}/gone.txt`);
-  __setWarningAnswer((_m, items) => items[0]);
+  __setWarningAnswer((_m, items) => items[1]);
   await openShortcut(store, file);
   assert.equal(store.findShortcut(file.id)!.path, "gone.txt");
   assert.deepEqual(__infoMessages(), []);
