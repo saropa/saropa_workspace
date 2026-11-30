@@ -49,7 +49,7 @@ cspell:disable
 
 ## [2.14.0]
 
-Saropa Translate, the new translation tool, joins the Saropa Suite features.  Saropa HubGrid now tells you when a GitHub rate limit lifts. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-14-0)
+Saropa Translate, the new translation tool, joins the Saropa Suite features.  Saropa HubGrid now tells you when a GitHub rate limit lifts. Bundled scripts now work on your open project, routines report their failures, and the rating request appears just once. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-14-0)
 
 ### Added
 - Saropa Suite Daily Report: a Saropa Translate section (strings translated, missing and failed, and any trouble) when Saropa Translate is installed.
@@ -137,6 +137,8 @@ A friendly nudge to rate Saropa Workspace on the Marketplace after you have used
 
 ### Fixed
 - Release Board: the Gantt tab no longer shows only "No items to show." when a project has no open items. The project's header and its GO, NO-GO or UNVERIFIED light now stay visible.
+
+### Internal
 - Publish pipeline no longer crashes when syncing read-only extension docs on Windows; failures now route through the retry/ignore/abort prompt.
 - Quality audit no longer hangs on large source files due to catastrophic regex backtracking in function-length detection.
 
@@ -185,8 +187,6 @@ Release Board redesign: resizable Gantt columns, a new Local layout, smarter sev
 - Release Board: a document in `plans/` with no work-item prefix (a generated review queue, a checklist, notes) is now a reference note instead of open work, so its wording can no longer score as severe and turn the project NO-GO.
 - Release Board: a `PLAN_` document is now blue (deferred on purpose), because a plan is future work and cannot stop a release. It stays amber (open work) inside the `bugs/` folder, and a Status line (`Status: WIP`, `Status: Done`) still moves it to purple or green. New rule-assign menu entries: `plan (Deferred on purpose)` and `plan note (Reference)`.
 - Release Board: a `PLAN_` document you pin as blocking the next release now blocks it. A blue (deferred) plan was skipped before the pin was checked, so a pinned plan was listed nowhere and never stopped the release; it now shows as open and the project is NO-GO until it is unpinned or done.
-- Release Board mockup: DOM text inserted via `innerHTML` is now escaped to prevent cross-site scripting (CWE-79).
-- Board contrast test: regex-escape helper now also escapes backslash characters for complete sanitization (CWE-116).
 - Release Board: danger words in file paths, links and code no longer raise a document's severity; only sentences count.
 - Release Board Gantt: open bars are queued in the order shown; a bar that waits on a row listed later pulls that row in just before it, and with no links the start order is the display order.
 - A Release Board project is amber only when the board could not read something. Missing lint or test results and unsorted documents no longer make it amber, and open work never does. The status bar button is red for a blocker, amber when something could not be read, and green otherwise. Only the projects of the folders open in this window count, never the extra projects you chose.
@@ -195,6 +195,10 @@ Release Board redesign: resizable Gantt columns, a new Local layout, smarter sev
 - Release Board Gantt project headers no longer show the fold arrow, and the hover highlight now spans the full header width.
 - Release Board Gantt: inside each project the open bars follow one another in the order shown, each starting where the previous ends and never before what it waits on. Width follows the item's open minutes (a standard width, with the dashed edge, when there is no estimate) and each section fits the axis. The Unified layout is one queue across all projects.
 - The Gantt on the Release Board has a new Local layout next to Split and Unified. Local shows only the projects of the open folders and hides the extra chosen projects. It is now the default; pick Split or Unified to see all projects.
+
+### Internal
+- Release Board mockup: DOM text inserted via `innerHTML` is now escaped to prevent cross-site scripting (CWE-79).
+- Board contrast test: regex-escape helper now also escapes backslash characters for complete sanitization (CWE-116).
 - Internal refactor: Release Board patch writes for `Needs:` lines now go through one `writeNeeds` helper that hands over the write and its Undo record.
 - Internal refactor: board code split into small leaf modules so the modules no longer import each other in a cycle.
 
@@ -430,6 +434,8 @@ The Release Board arrives: an off-by-default screen that reads your bugs, docs a
 ### Fixed
 
 - Release Board: the Status line is now recognized only when it has a colon (`Status: done`), so table rows and prose such as "Status of the work" no longer turn a document green.
+
+### Internal
 - Two unit tests for package-manager detection failed on Linux because the test stub did not resolve `..` in paths.
 
 ---
@@ -495,7 +501,6 @@ You can now watch a GitHub repo the same way you watch a folder — get a toast 
 
 ### Changed
 
-- `FolderWatch` gained an optional `kind` field (`"folder"` | `"repo"`); absent `kind` reads as `"folder"`, so every existing watch keeps behaving exactly as it did.
 - The Launcher ("Quick Open") watch cards now render repo watches with the correct github glyph, kind text, and full `owner/repo` label instead of folder-watch defaults.
 
 ### Fixed
@@ -513,6 +518,9 @@ You can now watch a GitHub repo the same way you watch a folder — get a toast 
 - All repo watches now poll concurrently instead of one at a time, so N watched repos cost one poll tick's latency instead of N.
 - The case-insensitive duplicate-slug check for repo watches (`Facebook/react` vs `facebook/REACT`) is now also enforced at the storage layer, not just in the "Watch GitHub Repo" command — a future add path that stores a watch directly can no longer bypass it.
 - Adding two repo watches back to back (or a fast enable/disable toggle) could fire a duplicate pair of concurrent seed fetches for the same still-unseeded repo watch; now guarded.
+
+### Internal
+- `FolderWatch` gained an optional `kind` field (`"folder"` | `"repo"`); absent `kind` reads as `"folder"`, so every existing watch keeps behaving exactly as it did.
 
 ---
 
