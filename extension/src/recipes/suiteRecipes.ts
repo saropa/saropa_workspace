@@ -21,6 +21,7 @@ import { RecipeResult } from "./detectors";
 const LINTS_EXT = "saropa.saropa-lints";
 const DRIFT_EXT = "saropa.drift-viewer";
 const LOG_EXT = "saropa.saropa-log-capture";
+const TRANSLATE_EXT = "saropa.saropa-translate";
 
 // Per-tool subgroup keys. Each tool's shortcuts carry its key so the store nests them
 // under a "Saropa Lints" / "Drift Advisor" / "Log Capture" subfolder beneath the
@@ -29,6 +30,7 @@ const LOG_EXT = "saropa.saropa-log-capture";
 const SUB_LINTS = "lints";
 const SUB_DRIFT = "drift";
 const SUB_LOG = "log";
+const SUB_TRANSLATE = "translate";
 
 async function readText(
   folder: vscode.WorkspaceFolder,
@@ -79,7 +81,7 @@ function shell(folder: vscode.WorkspaceFolder, commandLine: string): ShortcutAct
 }
 
 // Entry point for recipe book section F (36-59): probes each sibling Saropa tool
-// in turn (Lints, Drift Advisor, Log Capture) and, once at least two contributed a
+// in turn (Lints, Drift Advisor, Log Capture, Translate) and, once at least two contributed a
 // boot step, appends the cross-tool "boot the suite" macro.
 export async function detectSuiteRecipes(
   folder: vscode.WorkspaceFolder
@@ -88,6 +90,7 @@ export async function detectSuiteRecipes(
   await pushLints(folder, out);
   await pushDrift(folder, out);
   await pushLogCapture(folder, out);
+  pushTranslate(out);
   pushSuiteMacro(out);
   return out;
 }
@@ -115,6 +118,10 @@ function pushSuiteMacro(out: RecipeResult[]): void {
       proof: "suite.log.open",
       step: { kind: "command", label: "Open a capture log", commandId: "saropaLogCapture.openLogFile" },
     },
+    {
+      proof: "suite.translate.dashboard",
+      step: { kind: "command", label: "Open the translation dashboard", commandId: "saropaTranslate.openDashboard" },
+    },
   ];
 
   const seeded = new Set(out.map((r) => r.recipeId));
@@ -127,7 +134,7 @@ function pushSuiteMacro(out: RecipeResult[]): void {
     recipeId: "suite.boot",
     label: "Boot the Saropa suite",
     description:
-      "A macro that brings every detected Saropa Suite tool up in one action — opening the Drift Advisor inspector, running a Saropa Lints analysis, and opening a capture log, for whichever tools are installed. Offered only when two or more suite tools are detected.",
+      "A macro that brings every detected Saropa Suite tool up in one action — opening the Drift Advisor inspector, running a Saropa Lints analysis, opening a capture log, and opening the translation dashboard, for whichever tools are installed. Offered only when two or more suite tools are detected.",
     icon: "rocket",
     color: "charts.green",
     group: "suite",
@@ -234,6 +241,22 @@ async function pushLogCapture(
   out.push(suite("suite.log.compare", "Compare two sessions", "Compares two capture sessions side by side. From the saropa.saropa-log-capture extension.", "diff", color, command("saropaLogCapture.compareSessions"), SUB_LOG));
   out.push(suite("suite.log.signals", "Show the Signals panel", "Opens the Saropa Log Capture Signals panel. From the saropa.saropa-log-capture extension.", "lightbulb", color, command("saropaLogCapture.showSignals"), SUB_LOG));
   out.push(suite("suite.log.start", "Start capture", "Starts a Saropa Log Capture session. From the saropa.saropa-log-capture extension.", "record", color, command("saropaLogCapture.start"), SUB_LOG));
+}
+
+// --- Saropa Translate (app translations) -------------------------------
+
+// Translate's commands only open its own screens; none starts a translation run
+// (a run is always started by a person on Translate's Run screen). Gated on the
+// extension alone: it manages every project's catalogs, so there is no per-project
+// package to look for.
+function pushTranslate(out: RecipeResult[]): void {
+  if (!extensionInstalled(TRANSLATE_EXT)) {
+    return;
+  }
+  const color = "charts.green";
+  out.push(suite("suite.translate.dashboard", "Open the translation dashboard", "Opens the Saropa Translate dashboard: languages, coverage and the current job. From the saropa.saropa-translate extension.", "globe", color, command("saropaTranslate.openDashboard"), SUB_TRANSLATE));
+  out.push(suite("suite.translate.findings", "Show translation findings", "Lists translation problems such as missing placeholders, broken plurals and hand-edited strings. From the saropa.saropa-translate extension.", "warning", color, command("saropaTranslate.openFindings"), SUB_TRANSLATE));
+  out.push(suite("suite.translate.setup", "Check translation setup", "Checks the tools Saropa Translate needs (model, GPU, Python) and offers fixes. From the saropa.saropa-translate extension.", "tools", color, command("saropaTranslate.checkSetup"), SUB_TRANSLATE));
 }
 
 // Build a suite-group recipe result from its parts (every suite recipe shares the
