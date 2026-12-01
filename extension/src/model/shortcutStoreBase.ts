@@ -27,6 +27,15 @@ import {
   writeProjectFileOn,
 } from "./shortcutProjectFile";
 
+// Key for the folder each cached shortcut OBJECT was read from. The id-keyed map holds one
+// folder per id, so with a shared id it names only the last folder read, and a row's open or
+// run would resolve against the other copy's folder. A symbol property rather than a side
+// table: object spread copies it, so a one-off copy (overrides, remembered values, run
+// location, retry) keeps its owner without each copy site passing it on, and JSON never
+// writes it to the shortcuts file.
+const OWNER_FOLDER: unique symbol = Symbol("ownerFolder");
+type OwnedShortcut = Shortcut & { [OWNER_FOLDER]?: vscode.WorkspaceFolder };
+
 // Foundation layer: cached state fields, the change-event emitter, the file /
 // global-state persistence, and the synchronous query accessors. The higher
 // layers (recipes, refresh, mutation, sets, groups) extend this in a chain.
@@ -282,14 +291,9 @@ export abstract class ShortcutStoreBase {
     return list.find((p) => this.resolveUri(p)?.toString() === target);
   }
 
-  // The folder each cached shortcut OBJECT was read from. The id-keyed map holds one folder
-  // per id, so with a shared id it names only the last folder read, and a row's open or run
-  // would resolve against the other copy's folder.
-  private readonly objectFolder = new WeakMap<Shortcut, vscode.WorkspaceFolder>();
-
   // Records both the object's and the id's owning folder as a refresh reads them.
   protected setOwner(shortcut: Shortcut, folder: vscode.WorkspaceFolder): void {
-    this.objectFolder.set(shortcut, folder);
+    (shortcut as OwnedShortcut)[OWNER_FOLDER] = folder;
     this.projectShortcutFolder.set(shortcut.id, folder);
   }
 
@@ -301,7 +305,7 @@ export abstract class ShortcutStoreBase {
       // URI string; parseGlobalPath round-trips both that and a plain local fsPath.
       return parseGlobalPath(shortcut.path);
     }
-    // The object first (see objectFolder); a copied or hand-built object falls back to id.
+    // The object first (see OWNER_FOLDER); a hand-built object falls back to id.
     const folder = this.folderOf(shortcut);
     if (!folder) {
       return undefined;
@@ -352,7 +356,7 @@ export abstract class ShortcutStoreBase {
   // The recorded owner, open or not. A closed owner never falls back to the id map, which
   // could name another folder's copy.
   private ownerOf(shortcut: Shortcut): vscode.WorkspaceFolder | undefined {
-    return this.objectFolder.get(shortcut) ?? this.projectShortcutFolder.get(shortcut.id);
+    return (shortcut as OwnedShortcut)[OWNER_FOLDER] ?? this.projectShortcutFolder.get(shortcut.id);
   }
 
   // Compared by URI: a folder change can hand out new folder objects.

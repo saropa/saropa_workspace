@@ -59,6 +59,7 @@ A shortcut whose file moved can now find it again. [saropa.com](https://saropa.c
 - After a shortcut is re-pointed, other shortcuts that lost files from the same folder, and whose files are in the new one, are offered together: one confirmation lists the names and new paths, and the change can be undone. A shortcut whose file has reappeared by then is left alone and named.
 - Shortcuts that share an id (for example after copying a project's shortcuts file by hand) are now detected and named, with **Repair** to give all but one a new id, and **Undo**. Nothing is written unless **Repair** is chosen, and dismissing the notice changes nothing. Until repaired, changes that could land on the wrong copy are refused: removing, renaming, configuring, moving, re-pointing, and renaming, deleting or locking its file. An expired shortcut that shares an id is kept until then.
 - A row whose shortcut shares an id now shows a **shared id** warning, with **Repair Shared Ids** in its context menu and in the Command Palette. Opening or running a row acts on that row's own copy. Places that name a shortcut only by its id (the Launcher, **Go...**, the Planner, the Schedule screen and a keybinding by id) refuse a shared one and offer **Repair**.
+- **Run with Overrides**, **Run with Last Parameters**, background runs and **Try Again** on a shortcut that shares an id now use that row's own folder, not the other copy's.
 
 ### Changed
 

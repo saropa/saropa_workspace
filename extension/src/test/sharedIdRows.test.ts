@@ -14,6 +14,9 @@ import {
   __resetConfig,
   __resetWarnings,
   __warningMessages,
+  __resetHandlers,
+  __setInputHandler,
+  __setPickHandler,
   workspace,
 } from "./_stub/vscode";
 import { isMissed } from "../exec/schedule";
@@ -24,6 +27,10 @@ import { scheduledCopies } from "../exec/schedulerFire";
 import { Scheduler } from "../exec/scheduler";
 import { buildShortcutItem } from "../views/shortcutTreeNodes";
 import type { Shortcut } from "../model/shortcut";
+import { runShortcutWithOverrides } from "../commands/shortcutRunPalette";
+import { withOneOffExec } from "../commands/retryOverrides";
+import { cloneWithResolvedTokens } from "../exec/promptTokens";
+import { toBackground } from "../exec/chainRunner";
 
 let roots: string[];
 let store: ShortcutStore;
@@ -62,6 +69,44 @@ test("each copy of a shared id resolves its file in its own folder", () => {
   assert.equal(store.resolveUri(first)?.fsPath, Uri.joinPath(Uri.file(roots[0]), "a.sh").fsPath);
   assert.equal(store.resolveUri(second)?.fsPath, Uri.joinPath(Uri.file(roots[1]), "a.sh").fsPath);
   assert.equal(store.folderOf(first)?.name, "f0");
+});
+
+test("a one-off copy of a shared-id shortcut stays in its own folder", () => {
+  // The first copy: a lookup by id names the last folder read, so only it can go wrong.
+  const first = copies()[0];
+  // Every way a run builds a throwaway copy: remembered prompt values, one-off retry
+  // settings, and the forced-background run location.
+  const clones = [
+    cloneWithResolvedTokens({ ...first, exec: {} }, new Map()),
+    withOneOffExec(first, { args: ["--once"] }),
+    toBackground(first),
+  ];
+  const own = Uri.joinPath(Uri.file(roots[0]), "a.sh").fsPath;
+  for (const clone of clones) {
+    assert.equal(store.resolveUri(clone)?.fsPath, own);
+    assert.equal(store.folderOf(clone)?.name, "f0");
+  }
+});
+
+test("Run with overrides on the first copy resolves the file in the first folder", async () => {
+  const first = copies()[0];
+  // a.sh does not exist, so the run stops at the missing-file warning and spawns nothing;
+  // the recorded path is the one the run would have used.
+  const resolved: Array<string | undefined> = [];
+  const real = store.resolveUri.bind(store);
+  store.resolveUri = (shortcut) => {
+    const uri = real(shortcut);
+    resolved.push(uri?.fsPath);
+    return uri;
+  };
+  __setPickHandler(async (items) => items.find((i) => (i as { shortcut?: Shortcut }).shortcut === first));
+  __setInputHandler(async () => "");
+  try {
+    await runShortcutWithOverrides(store);
+  } finally {
+    __resetHandlers();
+  }
+  assert.equal(resolved[0], Uri.joinPath(Uri.file(roots[0]), "a.sh").fsPath);
 });
 
 test("a fire time is saved to every copy, and the outcome only to the folder that ran", async () => {
