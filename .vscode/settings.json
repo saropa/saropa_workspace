@@ -41,5 +41,6 @@
     "**/ios/.symlinks/**": true,
     "**/DerivedData/**": true,
     "**/.claude/worktrees/**": true
-  }
+  },
+  "saropaCapture.integrations.screenshots.enabled": false
 }
