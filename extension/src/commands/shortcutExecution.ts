@@ -21,7 +21,7 @@ import {
 } from "../exec/promptTokens";
 import { l10n } from "../i18n/l10n";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
-import { existingFileUri } from "./missingShortcut";
+import { existingFileUri, unattendedFile } from "./missingShortcut";
 import { orderedShortcuts } from "./shortcutRunPalette";
 
 // The run-execution hub: the single path every "run this shortcut" gesture funnels
@@ -331,6 +331,20 @@ export function createRoutineHooks(store: ShortcutStore): RoutineHooks {
     },
     runMember(shortcut: Shortcut): Promise<void> {
       return runShortcutCommand(store, shortcut);
+    },
+    // A scheduled routine cannot wait on the missing-file prompt that runMember would
+    // await, so its file members are checked first and skipped without blocking.
+    async checkUnattendedFile(shortcut: Shortcut): Promise<string | undefined> {
+      if (shortcutKind(shortcut) !== "file") {
+        return undefined;
+      }
+      const file = await unattendedFile(store, shortcut, (s) => runShortcutCommand(store, s));
+      if (file.kind === "ready") {
+        return undefined;
+      }
+      return file.kind === "missing"
+        ? l10n("schedule.reason.missingFile")
+        : l10n("schedule.reason.unreachable", { error: file.error });
     },
   };
 }

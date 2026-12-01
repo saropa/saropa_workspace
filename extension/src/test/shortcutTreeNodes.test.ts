@@ -32,6 +32,8 @@ const store = {
   resolveUri: (s: Shortcut) => Uri.file(`/proj/${s.path}`),
   isMissing: (id: string) => missing.has(id),
   shadowsAuto: (id: string) => shadows.has(id),
+  isSharedId: () => false,
+  homeUri: () => undefined,
   folderOf: () => (folderName ? { name: folderName } : undefined),
   findShortcut: (id: string) => shortcuts.find((s) => s.id === id),
   getProjectShortcuts: () => shortcuts.filter((s) => s.scope === "project"),

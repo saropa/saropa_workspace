@@ -92,6 +92,7 @@ test("it registers the workspace and action commands beside the two sub-registra
     "editPinsConfig", "focusPinnedFiles", "exitFocusPinnedFiles", "newScratchpad", "saveLayout", "restoreLayout",
     "suggestFromHistory", "switchEnvProfile", "runPinById", "runTopPin1", "runTopPin2", "runTopPin3", "runTopPin4", "runTopPin5",
     "activatePin", "openPin", "peekPin", "toggleTail", "toggleMask", "runPin", "runPinNow", "runPinLastParams",
+    "repairSharedIds",
   ]);
   assert.equal(all.length, own.length + sub.length);
   assert.deepEqual(duplicateIds(all), []);

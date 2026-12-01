@@ -20,6 +20,7 @@ import { openShortcut } from "./shortcutOpen";
 import { peekShortcut } from "./shortcutPeek";
 import { toggleTail, registerTailFollow } from "./shortcutTailFollow";
 import { toggleMask } from "./shortcutToggles";
+import { refuseSharedId, repairSharedIds, unlessShared } from "./sharedIdRepair";
 import {
   runShortcutCommand,
   runWithLastParams,
@@ -208,6 +209,10 @@ async function resetRunHistory(): Promise<void> {
 /** Runs the shortcut a keybinding names by id, label or path; warns when none match. */
 function runShortcutByRef(store: ShortcutStore, ref: unknown): void {
   const shortcut = resolveShortcutRef(store, ref);
+  // A reference by a shared id cannot say which copy is meant.
+  if (shortcut && ref === shortcut.id && refuseSharedId(store, shortcut)) {
+    return;
+  }
   if (shortcut) {
     void runShortcutCommand(store, shortcut);
   } else {
@@ -228,19 +233,21 @@ function registerShortcutActionCommands(
   const { regShortcut } = registrar;
 
   // Click dispatcher entry point: defer to single/double-click logic by shortcut id.
-  regShortcut("saropaWorkspace.activatePin", (shortcut) => dispatcher.activate(shortcut.id));
+  regShortcut("saropaWorkspace.activatePin", (shortcut) =>
+    dispatcher.activate(shortcut.id, store.isSharedId(shortcut.id) ? shortcut : undefined)
+  );
 
   regShortcut("saropaWorkspace.openPin", (shortcut) => void openShortcut(store, shortcut));
   regShortcut("saropaWorkspace.peekPin", (shortcut) => void peekShortcut(store, shortcut));
 
   // Tail-follow (WOW #5): toggle "auto-scroll to the end as the file grows" on a
   // file shortcut, and wire the listeners that keep followed docs pinned to their tail.
-  regShortcut("saropaWorkspace.toggleTail", (shortcut) => void toggleTail(store, shortcut));
+  regShortcut("saropaWorkspace.toggleTail", unlessShared(store, (shortcut) => void toggleTail(store, shortcut)));
   registerTailFollow(context);
 
   // Masked / vault shortcut (WOW #26): toggle the screen-share guard on a stored file
   // shortcut — hides its identity in the tree and gates the open behind a reveal confirm.
-  regShortcut("saropaWorkspace.toggleMask", (shortcut) => void toggleMask(store, shortcut));
+  regShortcut("saropaWorkspace.toggleMask", unlessShared(store, (shortcut) => void toggleMask(store, shortcut)));
 
   regShortcut("saropaWorkspace.runPin", (shortcut) => void runShortcutCommand(store, shortcut));
 
@@ -251,4 +258,7 @@ function registerShortcutActionCommands(
   regShortcut("saropaWorkspace.runPinNow", (shortcut) => void runShortcutCommand(store, shortcut));
 
   regShortcut("saropaWorkspace.runPinLastParams", (shortcut) => void runWithLastParams(store, shortcut));
+
+  // Offered on a row that shares its id. It repairs every shared id, so it takes no row.
+  registrar.reg("saropaWorkspace.repairSharedIds", () => repairSharedIds(store));
 }

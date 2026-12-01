@@ -62,6 +62,8 @@ export interface ShortcutRowIconInput {
   // Basename of a file shortcut's target (e.g. "pubspec.yaml"), used to pick a
   // file-type glyph + tint at rest. Undefined for non-file shortcuts.
   readonly fileName: string | undefined;
+  // True when the stored id is shared; a resting row shows a warning.
+  readonly sharedId?: boolean;
 }
 
 /**
@@ -100,6 +102,10 @@ export function resolveShortcutRowIcon(input: ShortcutRowIconInput): vscode.Them
   const transient = transientStateIcon(input);
   if (transient) {
     return transient;
+  }
+  // A shared id outranks every resting glyph: changes to the row are refused until repaired.
+  if (input.sharedId) {
+    return new vscode.ThemeIcon("warning", new vscode.ThemeColor("list.warningForeground"));
   }
   // Paused: the shortcut's own glyph, muted, so the row reads as "not running on its
   // own" while a manual run stays possible — a resting state, not an error tint.

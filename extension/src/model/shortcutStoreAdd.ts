@@ -65,45 +65,50 @@ export abstract class ShortcutStoreAdd extends ShortcutStoreRefresh {
       // offer global instead.
       return false;
     }
-    const relative = this.toFolderRelative(folder, uri);
-    const file = await this.readProjectFile(folder);
-    if (file.pins.some((p) => p.path === relative && p.scope === "project")) {
-      return false;
-    }
-    // The group must live in this same folder's file as the shortcut — a groupId that
-    // pointed at a group in another folder would render as an orphaned membership.
-    // ensureGroupId mutates file.groups in place; the writeProjectFile below
-    // persists shortcut and group together in one write.
-    //
-    // When the caller named no group, sort the new file into a built-in default group by
-    // its name/type (matchDefaultGroup, e.g. a "publish" file -> Deploy, a .md -> Docs),
-    // but only when default groups are enabled. The matched id is a SYNTHETIC default-
-    // group id, so — unlike a user group — it is deliberately NOT added to file.groups;
-    // the group is injected at render time, not stored. A file matching no rule keeps no
-    // groupId and stays at the scope's top level (the prior behavior).
-    const matchedDefault =
-      !wantGroup && (options.autoGroup ?? true) && this.defaultGroupsEnabled()
-        ? matchDefaultGroup(relative)
+    const written = await this.inTurn(async () => {
+      const relative = this.toFolderRelative(folder, uri);
+      const file = await this.readProjectFile(folder);
+      if (file.pins.some((p) => p.path === relative && p.scope === "project")) {
+        return false;
+      }
+      // The group must live in this same folder's file as the shortcut — a groupId that
+      // pointed at a group in another folder would render as an orphaned membership.
+      // ensureGroupId mutates file.groups in place; the writeProjectFile below
+      // persists shortcut and group together in one write.
+      //
+      // When the caller named no group, sort the new file into a built-in default group by
+      // its name/type (matchDefaultGroup, e.g. a "publish" file -> Deploy, a .md -> Docs),
+      // but only when default groups are enabled. The matched id is a SYNTHETIC default-
+      // group id, so — unlike a user group — it is deliberately NOT added to file.groups;
+      // the group is injected at render time, not stored. A file matching no rule keeps no
+      // groupId and stays at the scope's top level (the prior behavior).
+      const matchedDefault =
+        !wantGroup && (options.autoGroup ?? true) && this.defaultGroupsEnabled()
+          ? matchDefaultGroup(relative)
+          : undefined;
+      const autoGroupId = matchedDefault
+        ? this.effectiveDefaultGroupId(file.groups, matchedDefault)
         : undefined;
-    const autoGroupId = matchedDefault
-      ? this.effectiveDefaultGroupId(file.groups, matchedDefault)
-      : undefined;
-    const groupField = wantGroup
-      ? { groupId: this.ensureGroupId(file.groups, groupName!) }
-      : autoGroupId
-        ? { groupId: autoGroupId }
-        : {};
-    file.pins.push({
-      id: this.newId(),
-      path: relative,
-      scope: "project",
-      order: file.pins.length,
-      ...labelField,
-      ...groupField,
+      const groupField = wantGroup
+        ? { groupId: this.ensureGroupId(file.groups, groupName!) }
+        : autoGroupId
+          ? { groupId: autoGroupId }
+          : {};
+      file.pins.push({
+        id: this.newId(),
+        path: relative,
+        scope: "project",
+        order: file.pins.length,
+        ...labelField,
+        ...groupField,
+      });
+      await this.writeProjectFile(folder, file);
+      return true;
     });
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    if (written) {
+      await this.refresh();
+    }
+    return written;
   }
 
   // Add a "line shortcut" that opens a file at a specific 1-based line (WOW #22).
@@ -137,18 +142,23 @@ export abstract class ShortcutStoreAdd extends ShortcutStoreRefresh {
     if (!folder) {
       return false;
     }
-    const file = await this.readProjectFile(folder);
-    file.pins.push({
-      id: this.newId(),
-      path: this.toFolderRelative(folder, uri),
-      scope: "project",
-      order: file.pins.length,
-      line,
-      label,
+    const written = await this.inTurn(async () => {
+      const file = await this.readProjectFile(folder);
+      file.pins.push({
+        id: this.newId(),
+        path: this.toFolderRelative(folder, uri),
+        scope: "project",
+        order: file.pins.length,
+        line,
+        label,
+      });
+      await this.writeProjectFile(folder, file);
+      return true;
     });
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    if (written) {
+      await this.refresh();
+    }
+    return written;
   }
 
   // Add a shell-action shortcut: a saved command line that runs when the shortcut is
@@ -179,16 +189,21 @@ export abstract class ShortcutStoreAdd extends ShortcutStoreRefresh {
     if (!folder) {
       return false;
     }
-    const file = await this.readProjectFile(folder);
-    file.pins.push({
-      id: this.newId(),
-      scope: "project",
-      order: file.pins.length,
-      ...base,
+    const written = await this.inTurn(async () => {
+      const file = await this.readProjectFile(folder);
+      file.pins.push({
+        id: this.newId(),
+        scope: "project",
+        order: file.pins.length,
+        ...base,
+      });
+      await this.writeProjectFile(folder, file);
+      return true;
     });
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    if (written) {
+      await this.refresh();
+    }
+    return written;
   }
 
   // Add a non-action annotation shortcut — a comment label or a visual separator —
@@ -268,29 +283,34 @@ export abstract class ShortcutStoreAdd extends ShortcutStoreRefresh {
       return true;
     }
 
-    // Project scope: write to the anchor's owning folder, else the caller's
-    // targetFolder (the importer's owning folder), else the first folder.
-    const folder = after
-      ? this.projectShortcutFolder.get(after.id) ?? vscode.workspace.workspaceFolders?.[0]
-      : targetFolder ?? vscode.workspace.workspaceFolders?.[0];
-    if (!folder) {
-      return false;
+    const written = await this.inTurn(async () => {
+      // Project scope: write to the anchor's owning folder, else the caller's
+      // targetFolder (the importer's owning folder), else the first folder.
+      const folder = after
+        ? this.projectShortcutFolder.get(after.id) ?? vscode.workspace.workspaceFolders?.[0]
+        : targetFolder ?? vscode.workspace.workspaceFolders?.[0];
+      if (!folder) {
+        return false;
+      }
+      const file = await this.readProjectFile(folder);
+      const newShortcut: Shortcut = {
+        id: this.newId(),
+        path: "",
+        scope: "project",
+        order: file.pins.length,
+        action,
+        ...(groupId ? { groupId } : {}),
+        ...labelField,
+      };
+      file.pins.push(newShortcut);
+      this.placeAfter(file.pins, newShortcut, after?.id);
+      await this.writeProjectFile(folder, file);
+      return true;
+    });
+    if (written) {
+      await this.refresh();
     }
-    const file = await this.readProjectFile(folder);
-    const newShortcut: Shortcut = {
-      id: this.newId(),
-      path: "",
-      scope: "project",
-      order: file.pins.length,
-      action,
-      ...(groupId ? { groupId } : {}),
-      ...labelField,
-    };
-    file.pins.push(newShortcut);
-    this.placeAfter(file.pins, newShortcut, after?.id);
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    return written;
   }
 
   // Renumber `newShortcut`'s group so it sits immediately after `afterShortcutId`, or

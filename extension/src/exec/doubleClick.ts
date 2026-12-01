@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import type { Shortcut } from "../model/shortcut";
 
 // VS Code tree views have no native double-click event: selecting an item fires
 // its `command` once. This discriminator times successive activations of the SAME
@@ -10,12 +11,14 @@ import * as vscode from "vscode";
 // the unavoidable cost of emulating double-click on a single-fire control.
 export class DoubleClickDispatcher {
   private lastId: string | undefined;
+  // The clicked object, given only when the id alone cannot name the row (a shared id).
+  private lastRow: Shortcut | undefined;
   private lastTime = 0;
   private pendingSingle: NodeJS.Timeout | undefined;
 
   constructor(
-    private readonly onSingle: (id: string) => void,
-    private readonly onDouble: (id: string) => void
+    private readonly onSingle: (id: string, row?: Shortcut) => void,
+    private readonly onDouble: (id: string, row?: Shortcut) => void
   ) {}
 
   private windowMs(): number {
@@ -24,12 +27,16 @@ export class DoubleClickDispatcher {
       .get<number>("doubleClickMs", 400);
   }
 
-  activate(id: string): void {
+  activate(id: string, row?: Shortcut): void {
     const now = Date.now();
     const window = this.windowMs();
 
     const isSecondClick =
-      this.lastId === id && now - this.lastTime <= window && this.pendingSingle;
+      this.lastId === id &&
+      // Rows sharing an id are different rows: clicking one then the other must not run.
+      this.lastRow === row &&
+      now - this.lastTime <= window &&
+      this.pendingSingle;
 
     if (isSecondClick) {
       // Cancel the deferred open and run instead.
@@ -39,12 +46,13 @@ export class DoubleClickDispatcher {
       }
       this.lastId = undefined;
       this.lastTime = 0;
-      this.onDouble(id);
+      this.onDouble(id, row);
       return;
     }
 
     // First click: remember it and defer the open so a second click can cancel.
     this.lastId = id;
+    this.lastRow = row;
     this.lastTime = now;
     if (this.pendingSingle) {
       clearTimeout(this.pendingSingle);
@@ -52,7 +60,7 @@ export class DoubleClickDispatcher {
     this.pendingSingle = setTimeout(() => {
       this.pendingSingle = undefined;
       this.lastId = undefined;
-      this.onSingle(id);
+      this.onSingle(id, row);
     }, window);
   }
 

@@ -147,7 +147,10 @@ export async function shortcutUntilBranchChange(
     return;
   }
   const name = shortcutDisplayName(shortcut);
-  const folder = store.folderOf(shortcut) ?? vscode.workspace.workspaceFolders?.[0];
+  // The first folder stands in only for a global shortcut; a project shortcut whose folder
+  // is closed is refused rather than bound to another repo's branch.
+  const first = shortcut.scope === "global" ? vscode.workspace.workspaceFolders?.[0] : undefined;
+  const folder = store.folderOf(shortcut) ?? first;
   if (!folder) {
     vscode.window.showWarningMessage(l10n("expiry.noRepo", { name }));
     return;

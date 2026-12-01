@@ -4,6 +4,7 @@ import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { readCurrentBranch } from "./gitBranch";
 import { l10n } from "../i18n/l10n";
+import { getOutputChannel } from "./terminalRunner";
 
 // Expiring / ephemeral shortcuts (WOW #9). A shortcut the user explicitly set an
 // expiry on (Shortcut.expires) removes itself once its condition is met: a wall-clock
@@ -21,6 +22,9 @@ import { l10n } from "../i18n/l10n";
 // before it vanishes is acceptable, and a single shared timer (not one per shortcut)
 // keeps the cost flat regardless of how many shortcuts have an expiry set.
 const SWEEP_INTERVAL_MS = 60_000;
+
+// Shared-id shortcuts already logged as kept, so each sweep does not repeat the line.
+const keptShared = new Set<string>();
 
 // The branch reader now lives in gitBranch.ts as the single source shared with
 // branch-linked shortcuts (WOW #3); the sweep treats its undefined return as "do not
@@ -70,7 +74,10 @@ async function sweepExpired(store: ShortcutStore): Promise<RemovedShortcut[]> {
     // AND differs from the one the shortcut's expiry was set on. An unreadable branch
     // (or no owning folder) keeps the shortcut — the safety invariant.
     if (expires.onBranchAway !== undefined) {
-      const folder = store.folderOf(shortcut) ?? vscode.workspace.workspaceFolders?.[0];
+      // Only a global shortcut borrows the first folder's branch. A project shortcut
+      // whose folder is closed is kept: another repo's branch says nothing about it.
+      const first = shortcut.scope === "global" ? vscode.workspace.workspaceFolders?.[0] : undefined;
+      const folder = store.folderOf(shortcut) ?? first;
       if (!folder) {
         continue;
       }
@@ -81,13 +88,29 @@ async function sweepExpired(store: ShortcutStore): Promise<RemovedShortcut[]> {
     }
   }
 
+  const removed: RemovedShortcut[] = [];
   for (const victim of victims) {
+    // Removing by id would drop every copy, including ones that have not expired. The
+    // sweep is unattended, so it keeps them and logs once; the shared-id notice offers
+    // the repair.
+    const { id } = victim.shortcut;
+    if (store.isSharedId(id)) {
+      if (!keptShared.has(id)) {
+        keptShared.add(id);
+        const name = shortcutDisplayName(victim.shortcut);
+        getOutputChannel().appendLine(l10n("pin.sharedId.expiryKept", { name }));
+      }
+      continue;
+    }
     // Per-shortcut tracking data is cleared centrally by the store's
     // onDidRemoveShortcut subscriber (extension.ts) — removeShortcut fires that
     // event, so no per-call-site cleanup is needed here (BUG-011 follow-up).
-    await store.removeShortcut(victim.shortcut);
+    // A refused removal (closed folder) is not announced, so Undo never re-adds it.
+    if (await store.removeShortcut(victim.shortcut)) {
+      removed.push(victim);
+    }
   }
-  return victims;
+  return removed;
 }
 
 
@@ -150,12 +173,16 @@ export class ShortcutExpiry implements vscode.Disposable {
     if (choice !== undo) {
       return;
     }
+    // Counted from what was written; a refused restore has already named its folder.
+    let count = 0;
     for (const r of removed) {
-      await this.store.restoreShortcut(r.shortcut, r.folder);
+      if (await this.store.restoreShortcut(r.shortcut, r.folder)) {
+        count++;
+      }
     }
-    vscode.window.showInformationMessage(
-      l10n("expiry.restored", { count: removed.length })
-    );
+    if (count > 0) {
+      vscode.window.showInformationMessage(l10n("expiry.restored", { count }));
+    }
   }
 
   dispose(): void {

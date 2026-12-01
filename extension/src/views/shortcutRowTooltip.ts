@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { Shortcut } from "../model/shortcut";
 import { nextOccurrence } from "../exec/schedule";
 import { RunResult } from "../exec/runStatus";
+import type { ScheduleError } from "../exec/scheduleErrors";
 import { ShortcutBadge, formatBadgeDelta } from "../exec/shortcutBadges";
 import { MetricBadge } from "../exec/metricBadges";
 import {
@@ -54,6 +55,10 @@ export interface ShortcutTooltipInput {
   // The owning workspace folder's name when 2+ folders are open and the
   // shortcut is project-scoped — surfaces which config file owns it.
   readonly owningFolder: string | undefined;
+  // True when the stored id is shared; the hover says how to repair it.
+  readonly sharedId?: boolean;
+  // The last scheduled run's error, until a later scheduled run succeeds.
+  readonly scheduleError?: ScheduleError;
 }
 
 // The lead lines: the shortcut's description (recipes only, suppressed while masked)
@@ -95,6 +100,9 @@ function buildTooltipStatusLines(
 ): string[] {
   const { shortcut, isRunning, isStopping, missing, lockedBy } = input;
   const lines: string[] = [];
+  if (input.sharedId) {
+    lines.push(l10n("pin.sharedId.rowTooltip"));
+  }
   if (isStopping) {
     lines.push(l10n("run.stoppingTooltip"));
   } else if (isRunning) {
@@ -158,6 +166,9 @@ function buildTooltipOutcomeLines(input: ShortcutTooltipInput): string[] {
   if (lastRun) {
     lines.push(formatRunTooltip(lastRun));
   }
+  if (input.scheduleError && input.shortcut.schedule) {
+    lines.push(formatScheduleError(input.scheduleError, input.masked));
+  }
   // The last sweep's full breakdown in words (the row shows only compact glyphs),
   // so the hover answers "what did the lint sweep / test run actually find".
   if (sweepBadge && !isRunning && !isStopping) {
@@ -184,6 +195,15 @@ function buildTooltipOutcomeLines(input: ShortcutTooltipInput): string[] {
     lines.push(l10n("run.countTooltip", { count: runCount }));
   }
   return lines;
+}
+
+// The reason can quote a path or file name, so a masked row gives only the time. The hover
+// is a plain string (never Markdown), so the text needs no escaping; it is kept to one line.
+function formatScheduleError(error: ScheduleError, masked: boolean): string {
+  const time = formatExpiryInstant(error.at);
+  return masked
+    ? l10n("schedule.errorTooltipMasked", { time })
+    : l10n("schedule.errorTooltip", { time, error: error.message.replace(/\s+/g, " ") });
 }
 
 // The metadata + footer lines: classification tags, branch link, live metric, the

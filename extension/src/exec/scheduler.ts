@@ -12,8 +12,17 @@ import {
 import { hasInteractiveTokens } from "./promptTokens";
 import { nextOccurrence } from "./schedule";
 import { l10n } from "../i18n/l10n";
+import { inspectUnattendedFile, promptUnattended } from "../commands/missingShortcut";
+import { scheduleErrors } from "./scheduleErrors";
 import { CatchUpContext, fireMissedShortcuts, fireStartupShortcuts } from "./schedulerCatchUp";
-import { FireResult, runAndRecord, scheduleName } from "./schedulerFire";
+import {
+  FireResult,
+  reportFireError,
+  runAndRecord,
+  scheduleKey,
+  scheduleName,
+  scheduledCopies,
+} from "./schedulerFire";
 
 // setTimeout's delay is a signed 32-bit ms value; a larger delay silently
 // overflows and fires almost immediately. Far-future fires are chained in
@@ -33,6 +42,13 @@ export interface SchedulerOptions {
   launch?: (shortcut: Shortcut) => Promise<void>;
 }
 
+// A fire that passed every check and only has to be launched.
+interface Ready {
+  readonly shortcut: Shortcut;
+  readonly name: string;
+  readonly run: () => Promise<void>;
+}
+
 // Drives in-process timers for scheduled shortcuts (roadmap 2.2). One timer per
 // scheduled+enabled shortcut, recomputed whenever the store changes (a shortcut added,
 // removed, or its schedule edited) so enabling/disabling a schedule takes effect
@@ -45,6 +61,13 @@ export class Scheduler implements vscode.Disposable {
   // fast deactivation does not leave it firing into a torn-down store.
   private startupTimer: NodeJS.Timeout | undefined;
   private disposed = false;
+  // Ids between the due check and the launch, mapped to whether a second fire has been
+  // logged. The file check awaits, and a store change meanwhile re-arms the still-due slot
+  // with no delay. Released at launch, so an allowConcurrent run can overlap itself.
+  private readonly claiming = new Map<string, boolean>();
+  // Launched runs not finished yet: how many, and the slot the latest one claimed. lastRun
+  // is only saved when a run ends, so until then the claim keeps its slot from re-arming.
+  private readonly inFlight = new Map<string, { runs: number; claimedAt: number }>();
   // Pending idle waits, resolved on dispose so a catch-up pass never hangs on a closed window.
   private readonly sleepers = new Map<NodeJS.Timeout, () => void>();
 
@@ -85,6 +108,7 @@ export class Scheduler implements vscode.Disposable {
       store: this.store,
       isDisposed: () => this.disposed,
       fire: (id) => this.fire(id),
+      isRunning: (id) => this.claiming.has(id) || this.inFlight.has(id),
       idleMs: this.options.idleMs,
       sleep: (ms) =>
         new Promise<void>((resolve) => {
@@ -102,11 +126,9 @@ export class Scheduler implements vscode.Disposable {
       return;
     }
     this.clearAll();
-    const shortcuts = [
-      ...this.store.getProjectShortcuts(),
-      ...this.store.getGlobalShortcuts(),
-    ];
-    for (const shortcut of shortcuts) {
+    // The same copy per id that fire() reads, so a shared id is not timed from one
+    // copy's schedule and run from another's.
+    for (const shortcut of scheduledCopies(this.store)) {
       this.armShortcut(shortcut);
     }
   }
@@ -121,7 +143,19 @@ export class Scheduler implements vscode.Disposable {
     if (shortcut.paused) {
       return;
     }
-    const next = nextOccurrence(shortcut.schedule, Date.now());
+    // A second timer for one id would overwrite the first one's handle, leaving a timer
+    // that dispose cannot clear and that fires twice.
+    if (this.timers.has(shortcut.id)) {
+      return;
+    }
+    // A claimed slot counts as run: the next one is computed from after it.
+    const claimedAt = this.inFlight.get(shortcut.id)?.claimedAt;
+    const schedule =
+      claimedAt === undefined
+        ? shortcut.schedule
+        : { ...shortcut.schedule, lastRun: Math.max(shortcut.schedule.lastRun ?? 0, claimedAt) };
+    // From just after the claim, so a timer that popped a moment early cannot repeat it.
+    const next = nextOccurrence(schedule, Math.max(Date.now(), (claimedAt ?? -1) + 1));
     if (next === undefined) {
       return;
     }
@@ -134,27 +168,78 @@ export class Scheduler implements vscode.Disposable {
         // The capped hop elapsed but it is not yet time; re-arm for the rest.
         this.armShortcut(shortcut);
       } else {
-        void this.fire(shortcut.id);
+        // A fire can reject (an unwritable shortcuts file), and nobody awaits a timer.
+        void this.fire(shortcut.id, next).catch((err: unknown) => reportFireError(this.store, shortcut, err));
       }
     }, wait);
     this.timers.set(shortcut.id, timer);
   }
 
-  // Execute a shortcut's scheduled run: emit a timestamped output line and a toast
-  // (via runShortcut), then record the fire. Recording lastRun refreshes the store and
-  // re-arms the shortcut for its next occurrence (see the onDidChange wiring above).
-  private async fire(pinId: string): Promise<FireResult> {
-    if (this.disposed) {
-      return { started: false, reason: l10n("schedule.reason.closed") };
+  // One fire per id may be checking at a time. `due` is the slot a timer popped for.
+  private async fire(pinId: string, due?: number): Promise<FireResult> {
+    const noted = this.claiming.get(pinId);
+    if (noted !== undefined) {
+      const reason = blockReasonLabel("running");
+      // Logged once per claim, so repeated store changes do not repeat it.
+      const shortcut = this.store.findShortcut(pinId);
+      if (!noted && shortcut) {
+        this.claiming.set(pinId, true);
+        const values = { time: new Date().toLocaleString(), name: scheduleName(shortcut), reason };
+        getOutputChannel().appendLine(l10n("schedule.skipped", values));
+      }
+      return { started: false, reason, busy: true };
     }
-    // Re-read from the store: the shortcut may have been edited or removed between
-    // arming and firing.
-    const shortcut = this.store.findShortcut(pinId);
-    // Re-check paused as well as enabled: the shortcut may have been paused between
-    // arming and this fire (a timer armed before the pause survives until it pops).
-    if (!shortcut || shortcut.paused || !shortcut.schedule?.enabled) {
-      return { started: false, reason: l10n("schedule.reason.off") };
+    this.claiming.set(pinId, false);
+    let launched: Promise<FireResult>;
+    try {
+      const ready = await this.prepare(pinId);
+      if ("started" in ready) {
+        return ready;
+      }
+      launched = this.launch(ready, due);
+    } finally {
+      this.claiming.delete(pinId);
     }
+    // Returned outside the try: the run itself is not guarded by the claim.
+    return launched;
+  }
+
+  // Claims the slot and starts the run (runAndRecord calls run() before its first await),
+  // which saves lastRun + outcome when it ends; that refreshes the store and re-arms.
+  private launch(ready: Ready, due: number | undefined): Promise<FireResult> {
+    const { shortcut, name, run } = ready;
+    const runs = (this.inFlight.get(shortcut.id)?.runs ?? 0) + 1;
+    this.inFlight.set(shortcut.id, { runs, claimedAt: Math.max(Date.now(), due ?? 0) });
+    const done = runAndRecord(this.store, shortcut, name, run).finally(() => {
+      const held = this.inFlight.get(shortcut.id);
+      if (held && held.runs > 1) {
+        this.inFlight.set(shortcut.id, { ...held, runs: held.runs - 1 });
+      } else {
+        this.inFlight.delete(shortcut.id);
+      }
+    });
+    // Armed now rather than when this run ends, so the next slot can overlap it.
+    if (shortcut.allowConcurrent && !this.disposed) {
+      this.armShortcut(shortcut);
+    }
+    return done;
+  }
+
+  // Why this shortcut must not start now. A run that holds no process (a routine, a report
+  // command) is not in the process registry, so this scheduler's own launch is checked too.
+  private blockOf(shortcut: Shortcut): ReturnType<typeof runBlockReason> {
+    const own = !shortcut.allowConcurrent && this.inFlight.has(shortcut.id);
+    return runBlockReason(shortcut) ?? (own ? "running" : undefined);
+  }
+
+  // Everything checked before a scheduled run starts: either why it is skipped, or the run
+  // to launch. A skip still records lastRun where the schedule has to advance.
+  private async prepare(pinId: string): Promise<FireResult | Ready> {
+    const live = this.liveSchedule(pinId);
+    if (typeof live === "string") {
+      return { started: false, reason: live };
+    }
+    const shortcut = live;
     const name = scheduleName(shortcut);
     const channel = getOutputChannel();
     const stamp = new Date().toLocaleString();
@@ -164,13 +249,9 @@ export class Scheduler implements vscode.Disposable {
     // slot rather than launching a second — the "an hourly job that hangs must not
     // stack up" case. Still advance the schedule so it re-arms for the next slot
     // instead of tight-looping on this now-past one (same stance as a missing file).
-    const block = runBlockReason(shortcut);
+    const block = this.blockOf(shortcut);
     if (block) {
-      channel.appendLine(
-        l10n("schedule.skipped", { time: stamp, name, reason: blockReasonLabel(block) })
-      );
-      await this.store.updateShortcutScheduleLastRun(shortcut, Date.now());
-      return { started: false, reason: blockReasonLabel(block) };
+      return this.skipBlocked(shortcut, block);
     }
 
     // Non-file scheduled shortcuts (shell/url/command/macro — e.g. a promoted
@@ -178,40 +259,94 @@ export class Scheduler implements vscode.Disposable {
     // file uri to resolve. Then advance the schedule as for a file run.
     if (shortcutKind(shortcut) !== "file") {
       channel.appendLine(l10n("schedule.fired", { time: stamp, name, command: actionLabel(shortcut) }));
-      return runAndRecord(this.store, shortcut, name, () => (this.options.launch ?? ((s) => runAction(s, "scheduled")))(shortcut));
+      const start = this.options.launch ?? ((s: Shortcut) => runAction(s, "scheduled"));
+      return { shortcut, name, run: () => start(shortcut) };
     }
 
-    const uri = this.store.resolveUri(shortcut);
+    // Checked before anything runs. No notification yet: the checks below can still
+    // drop this fire.
+    const file = await inspectUnattendedFile(this.store, shortcut);
 
-    if (!uri) {
-      // Target file is gone: note it and skip the run. Still record the fire so
+    // The check took time: the window may have closed, or the shortcut been removed,
+    // paused, switched off, re-pointed or started by hand meanwhile.
+    await this.store.settled();
+    const current = this.liveSchedule(pinId);
+    if (typeof current === "string") {
+      return { started: false, reason: current };
+    }
+    if (current.path !== shortcut.path) {
+      // The verdict is about the old path, so everything is read again.
+      return this.prepare(pinId);
+    }
+    const blockedNow = this.blockOf(current);
+    if (blockedNow) {
+      return this.skipBlocked(current, blockedNow);
+    }
+
+    if (file.kind !== "ready") {
+      // The usual recovery choices, not waited on; Try Again there is a manual run.
+      promptUnattended(this.store, current, file, async (updated) => {
+        await vscode.commands.executeCommand("saropaWorkspace.runPin", updated);
+      });
+      // Gone or unreachable: note it and skip the run. Still record the fire so
       // the schedule advances to its next slot — without it, nextOccurrence would
       // return this same now-past slot, re-arm with a zero delay, and tight-loop.
-      channel.appendLine(l10n("schedule.missing", { time: stamp, name }));
+      const reason =
+        file.kind === "missing"
+          ? l10n("schedule.reason.missingFile")
+          : l10n("schedule.reason.unreachable", { error: file.error });
+      channel.appendLine(l10n("schedule.skipped", { time: stamp, name, reason }));
       channel.show(true);
-      await this.store.updateShortcutScheduleLastRun(shortcut, Date.now());
-      return { started: false, reason: l10n("schedule.reason.missingFile") };
+      scheduleErrors.record(scheduleKey(this.store, current), reason);
+      await this.store.updateShortcutScheduleLastRun(current, Date.now());
+      return { started: false, reason };
     }
+    const uri = file.uri;
 
     // A scheduled fire is unattended; a shortcut whose run needs interactive input
     // (${prompt:...} / ${pick:...}) cannot be answered here. Skip it, note why,
     // and still advance the schedule so it does not tight-loop on this slot.
-    if (hasInteractiveTokens(shortcut)) {
+    if (hasInteractiveTokens(current)) {
       channel.appendLine(l10n("schedule.interactiveSkipped", { time: stamp, name }));
       channel.show(true);
-      await this.store.updateShortcutScheduleLastRun(shortcut, Date.now());
-      return { started: false, reason: l10n("schedule.reason.interactive") };
+      const reason = l10n("schedule.reason.interactive");
+      scheduleErrors.record(scheduleKey(this.store, current), reason);
+      await this.store.updateShortcutScheduleLastRun(current, Date.now());
+      return { started: false, reason };
     }
 
-    const plan = planRun(shortcut, uri);
+    const plan = planRun(current, uri);
     channel.appendLine(
       l10n("schedule.fired", { time: stamp, name, command: plan.commandLine })
     );
-    // runAndRecord runs the fire, then persists lastRun + the tracked outcome/report
-    // in one store update. Persisting lastRun triggers refresh -> onDidChange ->
-    // rescheduleAll, which re-arms this shortcut (the daily dedup advances it to
-    // tomorrow; the interval advances by one period).
-    return runAndRecord(this.store, shortcut, name, () => runShortcut(shortcut, uri, "scheduled"));
+    return { shortcut: current, name, run: () => runShortcut(current, uri, "scheduled") };
+  }
+
+  // The shortcut as stored now if its schedule may still fire, else why not. Paused is
+  // checked as well as enabled: a timer armed before a pause survives until it pops.
+  private liveSchedule(pinId: string): Shortcut | string {
+    if (this.disposed) {
+      return l10n("schedule.reason.closed");
+    }
+    // The same copy the timers armed (see scheduledCopies).
+    const shortcut = scheduledCopies(this.store).find((s) => s.id === pinId);
+    if (!shortcut) {
+      return l10n("schedule.reason.off");
+    }
+    return shortcut;
+  }
+
+  // Skips a slot whose previous run still holds it, advancing the schedule.
+  private async skipBlocked(
+    shortcut: Shortcut,
+    block: NonNullable<ReturnType<typeof runBlockReason>>
+  ): Promise<FireResult> {
+    const reason = blockReasonLabel(block);
+    const values = { time: new Date().toLocaleString(), name: scheduleName(shortcut), reason };
+    getOutputChannel().appendLine(l10n("schedule.skipped", values));
+    await this.store.updateShortcutScheduleLastRun(shortcut, Date.now());
+    // "running" and "locked" both mean the job is already running somewhere.
+    return { started: false, reason, busy: true };
   }
 
   private clearAll(): void {

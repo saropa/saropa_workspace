@@ -90,9 +90,14 @@ function store(): ShortcutStore {
     resolveUri: (s: Shortcut) => (s.path ? Uri.file(`${dir}/${s.path}`) : undefined),
     addShortcut: async (u: Uri) => void added.push(nodePath.basename(u.fsPath)),
     updateShortcutPath: async (_s: Shortcut, u: Uri) => void renamedTo.push(nodePath.basename(u.fsPath)),
-    removeShortcut: async (s: Shortcut) => void removed.push(s.id),
+    removeShortcut: async (s: Shortcut) => (removed.push(s.id), true),
+    // Rename File refuses a shared id before it touches the file.
+    isSharedId: () => false,
+    // Resolving and re-checks wait out a running refresh.
+    settled: async () => undefined,
     // The missing-file recovery reads the stored copy before it prompts.
     findShortcut: () => undefined,
+    sameShortcut: () => undefined,
   } as unknown as ShortcutStore;
 }
 
@@ -230,4 +235,31 @@ test("lock is not offered for a remote or virtual file", async () => {
   const remote = { ...store(), resolveUri: () => Uri.parse("vscode-remote://host/a.txt") } as unknown as ShortcutStore;
   await toggleFileLock(remote, { id: "r", path: "a.txt", scope: "project" } as Shortcut);
   assert.match(info[0], /remote or virtual filesystem/);
+});
+
+test("rename and delete are refused for a shared id before the file is touched", async () => {
+  const { shortcut, abs } = file("twin.txt");
+  // Shared only from the moment the name box is answered, then from the start.
+  let shared = false;
+  const twin = { ...store(), isSharedId: () => shared } as unknown as ShortcutStore;
+  __setInputHandler(async () => ((shared = true), "other.txt"));
+  await renameFileOnDisk(twin, shortcut);
+  await deleteFile(twin, shortcut);
+  assert.equal(nodeFs.existsSync(abs), true);
+  assert.deepEqual(renamedTo, []);
+  assert.equal(warn.filter((m) => m.includes("shares its id")).length, 2);
+});
+
+test("lock reports an unreachable file with its reason rather than as missing", async () => {
+  const { shortcut } = file("held.txt");
+  const real = fsApi.stat;
+  fsApi.stat = async (): Promise<never> => {
+    throw Object.assign(new Error("permission denied"), { code: "NoPermissions" });
+  };
+  try {
+    await toggleFileLock(store(), shortcut);
+  } finally {
+    fsApi.stat = real;
+  }
+  assert.deepEqual(warn, ["Can't reach the file for held.txt at held.txt: permission denied"]);
 });

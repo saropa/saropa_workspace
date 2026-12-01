@@ -6,7 +6,7 @@ import { offerMissedRuns } from "../views/scheduleFeedback";
 import { FeedInfo, catchUpOrder, feedOfAction } from "../board/reportSummary";
 import { clampIdleMinutes } from "../board/recipeEvidence";
 import { feedJobs } from "./feedJobs";
-import { FireResult, scheduleName } from "./schedulerFire";
+import { FireResult, reportFireError, scheduleName, scheduledCopies } from "./schedulerFire";
 
 // The run-on-startup and missed-slot catch-up passes. Split from scheduler.ts, which keeps the
 // timers: this module reaches the scheduler's live state only through the accessors below.
@@ -18,6 +18,8 @@ export interface CatchUpContext {
   isDisposed: () => boolean;
   // Fires one shortcut by id and reports how it ended.
   fire: (id: string) => Promise<FireResult>;
+  // True while the scheduler's own fire of this id has not finished.
+  isRunning: (id: string) => boolean;
   // Milliseconds since the user last touched the editor; absent means heavy jobs do not wait.
   idleMs?: () => number;
   // Waits `ms`; the scheduler tracks the wait so dispose can end it early.
@@ -47,15 +49,12 @@ export async function fireMissedShortcuts(ctx: CatchUpContext): Promise<void> {
     return;
   }
   const now = Date.now();
-  const shortcuts = [
-    ...ctx.store.getProjectShortcuts(),
-    ...ctx.store.getGlobalShortcuts(),
-  ];
+  const shortcuts = scheduledCopies(ctx.store);
   const offered: Shortcut[] = [];
   const caughtUp: Shortcut[] = [];
   for (const shortcut of shortcuts) {
     const schedule = shortcut.schedule;
-    if (shortcut.paused || !schedule?.enabled || !isMissed(schedule, now)) {
+    if (!schedule || !isMissed(schedule, now)) {
       continue;
     }
     // Skip a slot handled within the reload window so a rapid reload does not
@@ -74,13 +73,23 @@ export async function fireMissedShortcuts(ctx: CatchUpContext): Promise<void> {
     const single = offered.length === 1 ? scheduleName(offered[0]) : undefined;
     void offerMissedRuns(offered.length, single, () => {
       for (const shortcut of offered) {
-        void ctx.fire(shortcut.id);
+        void fireSafely(ctx, shortcut);
       }
     });
   }
   await runCatchUp(ctx, caughtUp);
 }
 
+
+// One shortcut's failure must not end a pass: the rest still run, and queued feed jobs
+// would otherwise stay queued.
+async function fireSafely(ctx: CatchUpContext, shortcut: Shortcut): Promise<FireResult> {
+  try {
+    return await ctx.fire(shortcut.id);
+  } catch (err) {
+    return reportFireError(ctx.store, shortcut, err);
+  }
+}
 
 // Runs the opted-in missed shortcuts one at a time, each once however many days were missed
 // (isMissed looks at the latest due slot only). With the board's recipe evidence on, the
@@ -107,8 +116,9 @@ async function runCatchUp(ctx: CatchUpContext, list: Shortcut[]): Promise<void> 
     }
     // The wait can be long: the job's own daily timer may have run it meanwhile. Run it only
     // while its slot is still missed.
-    const current = ctx.store.findShortcut(shortcut.id);
-    if (!current?.schedule?.enabled || current.paused || !isMissed(current.schedule, Date.now())) {
+    // A run already in progress covers this slot, so it is neither repeated nor reported.
+    const current = scheduledCopies(ctx.store).find((s) => s.id === shortcut.id);
+    if (!current?.schedule || ctx.isRunning(shortcut.id) || !isMissed(current.schedule, Date.now())) {
       feedJobs.clear(shortcut.id);
       continue;
     }
@@ -116,11 +126,11 @@ async function runCatchUp(ctx: CatchUpContext, list: Shortcut[]): Promise<void> 
       feedJobs.set(shortcut.id, { state: "running" });
     }
     // fire() records the outcome and advances lastRun so the schedule re-arms cleanly.
-    const result = await ctx.fire(shortcut.id);
+    const result = await fireSafely(ctx, shortcut);
     if (!info) {
       continue;
     }
-    if (result.started) {
+    if (result.started || result.busy) {
       feedJobs.clear(shortcut.id);
     } else {
       feedJobs.set(shortcut.id, { state: "failed", reason: result.reason });
@@ -147,13 +157,11 @@ export async function fireStartupShortcuts(ctx: CatchUpContext): Promise<void> {
     return;
   }
   const now = Date.now();
-  const shortcuts = [
-    ...ctx.store.getProjectShortcuts(),
-    ...ctx.store.getGlobalShortcuts(),
-  ];
-  for (const shortcut of shortcuts) {
+  // Taken once, one per id: these objects keep their old lastRun, so a shared id listed
+  // twice would run twice.
+  for (const shortcut of scheduledCopies(ctx.store)) {
     const schedule = shortcut.schedule;
-    if (shortcut.paused || !schedule?.enabled || !schedule.runOnStartup) {
+    if (!schedule?.runOnStartup) {
       continue;
     }
     // Skip a shortcut that already fired within the reload window — a Reload Window
@@ -163,6 +171,6 @@ export async function fireStartupShortcuts(ctx: CatchUpContext): Promise<void> {
     }
     // fire() does the file-resolve / interactive-skip / run + records lastRun,
     // exactly as a time-based slot does, so the startup run reuses one code path.
-    await ctx.fire(shortcut.id);
+    await fireSafely(ctx, shortcut);
   }
 }

@@ -7,6 +7,10 @@ import { RECOMMENDED_GROUP_ID } from "../model/shortcutStoreShared";
 // values are load-bearing — this split keeps the constructor short, it does not
 // change any of the menu-gating strings themselves.
 
+// Appended to any row whose stored id is shared; package.json's clauses allow for it and
+// the Repair menu item matches on it.
+export const SHARED_ID_SUFFIX = "SharedId";
+
 // Compute the contextValue that gates a shortcut row's context menu. A running
 // shortcut uses "shortcutRunning" so the Stop action shows; recipe shortcuts use
 // "shortcutRecipe" (Promote / sticky Remove, but no Configure Run/Schedule which only

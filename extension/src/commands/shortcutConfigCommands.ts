@@ -32,6 +32,7 @@ import {
 } from "./fileOps";
 import { l10n } from "../i18n/l10n";
 import { toggleBranchLink } from "./shortcutToggles";
+import { unlessShared } from "./sharedIdRepair";
 import { runShortcutOnDroppedFile } from "./shortcutExecution";
 import { asShortcut, pathToCopy } from "./shortcutArgResolution";
 import { shortcutUri } from "./shortcutAddRemove";
@@ -66,7 +67,8 @@ function registerRunConfigCommands(
 ): void {
   const { reg, regShortcut } = shortcutCommandRegistrar(context);
 
-  regShortcut("saropaWorkspace.renamePin", async (shortcut) => {
+  // Every command here that writes or removes by id goes through unlessShared.
+  regShortcut("saropaWorkspace.renamePin", unlessShared(store, async (shortcut) => {
     const current = shortcutDisplayName(shortcut);
     const label = await vscode.window.showInputBox({
       prompt: l10n("pin.renamePrompt", { name: current }),
@@ -75,16 +77,16 @@ function registerRunConfigCommands(
     if (label !== undefined) {
       await store.renameShortcut(shortcut, label);
     }
-  });
+  }));
 
   // Default run-parameters editor is the webview form (every field visible at once, a
   // live command preview, and the administrator toggle shown inline instead of hidden
   // until External is picked). The keyboard-only hub-and-spoke QuickPick stays reachable
   // as the "Quick" variant for a fast edit without leaving the keyboard.
-  regShortcut("saropaWorkspace.configureRun", (shortcut) =>
+  regShortcut("saropaWorkspace.configureRun", unlessShared(store, (shortcut) =>
     ConfigureRunPanel.show(context, store, shortcut)
-  );
-  regShortcut("saropaWorkspace.configureRunQuick", (shortcut) => configureRun(store, shortcut));
+  ));
+  regShortcut("saropaWorkspace.configureRunQuick", unlessShared(store, (shortcut) => configureRun(store, shortcut)));
 
   // "Set Params…": edit a parameterized shortcut's remembered ${prompt:}/${pick:}/
   // ${pickFolder:} values directly, without running it. A shortcut with no
@@ -97,14 +99,14 @@ function registerRunConfigCommands(
   // persist it as the shortcut's runtime, and run — the no-JSON, no-typing way to set
   // how a pinned script runs. The Configure Run panel offers the same choices as chips;
   // this is the fast right-click / palette path.
-  regShortcut("saropaWorkspace.runWith", (shortcut) => runWith(store, shortcut));
+  regShortcut("saropaWorkspace.runWith", unlessShared(store, (shortcut) => runWith(store, shortcut)));
 
   // "Duplicate with Argument": copy a file shortcut into a new run variant with a
   // different argument line and its own name, without touching the file on disk. The
   // no-typing way to keep both "run with -o" and the plain run side by side.
-  regShortcut("saropaWorkspace.duplicateWithArgs", (shortcut) =>
+  regShortcut("saropaWorkspace.duplicateWithArgs", unlessShared(store, (shortcut) =>
     duplicateWithArgs(store, shortcut)
-  );
+  ));
 
   // Dry-run audit: show the exact command/cwd/env/location a run would use, in a
   // read-only Markdown preview, without executing anything. Available on every shortcut
@@ -226,12 +228,12 @@ function registerScheduleTriggerCommands(
   // Default schedule editor is the webview form (every field visible at once, live
   // next-run preview); the keyboard-only QuickPick wizard stays reachable as the
   // "Quick" variant for a fast edit without leaving the keyboard.
-  regShortcut("saropaWorkspace.configureSchedule", (shortcut) =>
+  regShortcut("saropaWorkspace.configureSchedule", unlessShared(store, (shortcut) =>
     ScheduleEditorPanel.show(context, store, shortcut)
-  );
-  regShortcut("saropaWorkspace.configureScheduleQuick", (shortcut) =>
+  ));
+  regShortcut("saropaWorkspace.configureScheduleQuick", unlessShared(store, (shortcut) =>
     configureSchedule(store, shortcut)
-  );
+  ));
 
   // Schedule a detected recipe from the launcher: a recipe stores nothing, so a schedule
   // cannot persist on it. Adopt it first, then open the schedule editor on the stored copy
@@ -250,12 +252,12 @@ function registerScheduleTriggerCommands(
     }
     await ScheduleEditorPanel.show(context, store, promoted);
   });
-  regShortcut("saropaWorkspace.configureTriggers", (shortcut) => configureTriggers(store, shortcut));
+  regShortcut("saropaWorkspace.configureTriggers", unlessShared(store, (shortcut) => configureTriggers(store, shortcut)));
 
   // Cross-file watch links (#25): link this shortcut to one or more file globs so saving
   // a matching file runs the shortcut in the background (e.g. save schema.graphql, run the
   // generate-types shortcut). Distinct from the own-file run-on-save toggle in Configure Run.
-  regShortcut("saropaWorkspace.configureWatchLink", (shortcut) => configureWatchLink(store, shortcut));
+  regShortcut("saropaWorkspace.configureWatchLink", unlessShared(store, (shortcut) => configureWatchLink(store, shortcut)));
 }
 
 // Lifecycle and presentation: pause/unpause, expiry (auto-remove / branch-away), the
@@ -273,49 +275,49 @@ function registerLifecycleCommands(
   // show "Pause" on an active shortcut and "Unpause" on a paused one (gated by the
   // pin*Paused contextValue). Each names the shortcut in its toast. setPinPaused no-ops on
   // an auto/recipe shortcut (recomputed, not stored), and the menu gates those out anyway.
-  regShortcut("saropaWorkspace.pausePin", async (shortcut) => {
+  regShortcut("saropaWorkspace.pausePin", unlessShared(store, async (shortcut) => {
     const name = shortcutDisplayName(shortcut);
     await store.setShortcutPaused(shortcut, true);
     vscode.window.showInformationMessage(l10n("pause.paused", { name }));
-  });
-  regShortcut("saropaWorkspace.unpausePin", async (shortcut) => {
+  }));
+  regShortcut("saropaWorkspace.unpausePin", unlessShared(store, async (shortcut) => {
     const name = shortcutDisplayName(shortcut);
     await store.setShortcutPaused(shortcut, false);
     vscode.window.showInformationMessage(l10n("pause.unpaused", { name }));
-  });
+  }));
 
   // Expiring / ephemeral shortcuts (WOW #9): set a self-removal condition on a stored
   // shortcut (a wall-clock instant or leaving the current git branch) and clear it. Only
   // shortcuts the user explicitly sets an expiry on ever auto-remove; the expiry engine (wired in
   // activate) sweeps them and offers Undo.
-  regShortcut("saropaWorkspace.pinUntil", (shortcut) => shortcutUntil(store, shortcut));
-  regShortcut("saropaWorkspace.pinUntilBranchChange", (shortcut) => shortcutUntilBranchChange(store, shortcut));
-  regShortcut("saropaWorkspace.clearPinExpiry", (shortcut) => clearShortcutExpiry(store, shortcut));
+  regShortcut("saropaWorkspace.pinUntil", unlessShared(store, (shortcut) => shortcutUntil(store, shortcut)));
+  regShortcut("saropaWorkspace.pinUntilBranchChange", unlessShared(store, (shortcut) => shortcutUntilBranchChange(store, shortcut)));
+  regShortcut("saropaWorkspace.clearPinExpiry", unlessShared(store, (shortcut) => clearShortcutExpiry(store, shortcut)));
 
   // Unified Customize editor (webview form): name, icon, color, and tags on one screen,
   // with real color swatches and the full searchable codicon set. The granular commands
   // (Set Icon & Color, Rename, Tag) stay registered for keyboard-only edits.
-  regShortcut("saropaWorkspace.customizeShortcut", (shortcut) =>
+  regShortcut("saropaWorkspace.customizeShortcut", unlessShared(store, (shortcut) =>
     CustomizePanel.show(context, store, shortcut)
-  );
-  regShortcut("saropaWorkspace.configureAppearance", (shortcut) => configureAppearance(store, shortcut));
+  ));
+  regShortcut("saropaWorkspace.configureAppearance", unlessShared(store, (shortcut) => configureAppearance(store, shortcut)));
 
   // Assign mode tags to a shortcut (WOW #17); the tag picker drives the Shortcuts-view mode
   // filter (saropaWorkspace.pickMode).
-  regShortcut("saropaWorkspace.tagPin", (shortcut) => tagShortcut(store, shortcut));
+  regShortcut("saropaWorkspace.tagPin", unlessShared(store, (shortcut) => tagShortcut(store, shortcut)));
 
   // Link a shortcut to the current git branch (or clear the link) — WOW #3. A linked shortcut
   // shows in the tree only while the owning folder is on that branch; switching
   // branches re-filters the view live. A single toggle since the row chip shows the
   // current state.
-  regShortcut("saropaWorkspace.toggleBranchLink", (shortcut) => toggleBranchLink(store, shortcut));
+  regShortcut("saropaWorkspace.toggleBranchLink", unlessShared(store, (shortcut) => toggleBranchLink(store, shortcut)));
 
   // Live metric badge (#24): give a file shortcut a size / line-count / last-modified
   // badge that updates as the file changes, with an optional size threshold that
   // warns + toasts when the file grows past it.
-  regShortcut("saropaWorkspace.setMetric", (shortcut) => setMetric(store, shortcut));
+  regShortcut("saropaWorkspace.setMetric", unlessShared(store, (shortcut) => setMetric(store, shortcut)));
 
-  regShortcut("saropaWorkspace.unpin", async (shortcut) => {
+  regShortcut("saropaWorkspace.unpin", unlessShared(store, async (shortcut) => {
     const name = shortcutDisplayName(shortcut);
     // The run-status badge, watch-cooldown, and repeat-invocation-guard maps are
     // cleared centrally by the store's onDidRemoveShortcut subscriber (extension.ts),
@@ -323,14 +325,17 @@ function registerLifecycleCommands(
     // follow-up). promptMemory and runOutputs are NOT wired to that event (they are
     // per-command-module stores, not exec-layer registries), so they still clean up
     // here explicitly.
-    await store.removeShortcut(shortcut);
+    // Refused (closed folder): the shortcut is still there, so keep what it remembers.
+    if (!(await store.removeShortcut(shortcut))) {
+      return;
+    }
     // Drop any remembered run-parameter values for the gone shortcut so they do not
     // accumulate in workspace state.
     void promptMemory.forget(shortcut.id);
     // Drop any captured run outputs so they do not linger for a reused id.
     runOutputs.clear(shortcut.id);
     vscode.window.showInformationMessage(l10n("pin.removed", { name }));
-  });
+  }));
 
   // Copy a tree node's full path to the clipboard. Available on every file-backed
   // row across both views (file shortcuts, recipes, and the Project Files list); a

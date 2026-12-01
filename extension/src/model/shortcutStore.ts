@@ -80,10 +80,12 @@ export class ShortcutStore extends ShortcutStoreSets {
     if (!folder) {
       return undefined;
     }
-    const file = await this.readProjectFile(folder);
     const id = this.newId();
-    file.groups.push({ id, label: trimmed, order: file.groups.length });
-    await this.writeProjectFile(folder, file);
+    await this.inTurn(async () => {
+      const file = await this.readProjectFile(folder);
+      file.groups.push({ id, label: trimmed, order: file.groups.length });
+      await this.writeProjectFile(folder, file);
+    });
     await this.refresh();
     return id;
   }
@@ -133,9 +135,20 @@ export class ShortcutStore extends ShortcutStoreSets {
       await this.refresh();
       return reparented;
     }
+    const moved = await this.inTurn(() => this.deleteProjectGroup(group));
+    if (moved === undefined) {
+      return 0;
+    }
+    await this.refresh();
+    return moved;
+  }
+
+  // The project-file half of deleteGroup, run inside the write queue. Undefined when the
+  // group has no known folder.
+  private async deleteProjectGroup(group: ShortcutGroup): Promise<number | undefined> {
     const folder = this.projectGroupFolder.get(group.id);
     if (!folder) {
-      return 0;
+      return undefined;
     }
     const file = await this.readProjectFile(folder);
     let reparented = 0;
@@ -157,7 +170,6 @@ export class ShortcutStore extends ShortcutStoreSets {
     }
     file.groups = file.groups.filter((g) => g.id !== group.id);
     await this.writeProjectFile(folder, file);
-    await this.refresh();
     return reparented;
   }
 
@@ -216,7 +228,9 @@ export class ShortcutStore extends ShortcutStoreSets {
     if (target.scope === "global") {
       await this.moveGlobalShortcuts(movable, target.groupId, target.beforeShortcutId);
     } else {
-      await this.moveProjectShortcuts(movable, target.groupId, target.beforeShortcutId);
+      await this.inTurn(() =>
+        this.moveProjectShortcuts(movable, target.groupId, target.beforeShortcutId)
+      );
     }
     await this.refresh();
   }
@@ -334,18 +348,23 @@ export class ShortcutStore extends ShortcutStoreSets {
       await this.refresh();
       return;
     }
-    const folder = this.projectGroupFolder.get(group.id);
-    if (!folder) {
-      return;
+    const written = await this.inTurn(async () => {
+      const folder = this.projectGroupFolder.get(group.id);
+      if (!folder) {
+        return false;
+      }
+      const file = await this.readProjectFile(folder);
+      const target = file.groups.find((g) => g.id === group.id);
+      if (!target) {
+        return false;
+      }
+      apply(target);
+      await this.writeProjectFile(folder, file);
+      return true;
+    });
+    if (written) {
+      await this.refresh();
     }
-    const file = await this.readProjectFile(folder);
-    const target = file.groups.find((g) => g.id === group.id);
-    if (!target) {
-      return;
-    }
-    apply(target);
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
   }
 
   // Drop the cached glob/detection scans, then refresh. Use this for the triggers

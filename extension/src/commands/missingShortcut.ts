@@ -6,6 +6,9 @@ import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { globalStoredPath, parseGlobalPath } from "../model/shortcutPaths";
 import { isCaseInsensitiveFS, isPathWithinBase, relativeUriPath } from "../utils/pathCompare";
 import { offerSiblingRepoint } from "./siblingRepoint";
+import { refuseSharedId } from "./sharedIdRepair";
+import { diskState, DiskState } from "../utils/diskState";
+import { getOutputChannel } from "../exec/terminalRunner";
 import { oneOffExec, withOneOffExec } from "./retryOverrides";
 import {
   excludeGlob,
@@ -53,20 +56,40 @@ interface SearchResult {
   readonly capped: boolean;
 }
 
-// Whether a file exists on disk right now. The store's cached missing-set flags the
-// shortcut in the tree, but a click re-checks authoritatively here so a file restored
-// since the last refresh still opens without a stale "missing" verdict.
+// Whether a file can be confirmed on disk right now, for callers that only need a free
+// or occupied name. An action on a shortcut's file uses existingFileUri, which tells a
+// missing file apart from one that cannot be reached.
 export async function fileExists(uri: vscode.Uri): Promise<boolean> {
-  try {
-    await vscode.workspace.fs.stat(uri);
-    return true;
-  } catch {
-    return false;
-  }
+  return (await diskState(uri)).kind === "present";
+}
+
+// A shortcut's file as found right now. The store's cached missing-set flags the shortcut
+// in the tree, but an action re-checks here so a file restored since the last refresh is
+// used without a stale "missing" verdict.
+interface Probe {
+  readonly uri?: vscode.Uri;
+  readonly state: DiskState;
+}
+
+// An unresolvable path has no file to find, so it counts as missing.
+async function probe(store: ShortcutStore, shortcut: Shortcut): Promise<Probe> {
+  // A refresh pass empties the owning-folder map while it rebuilds, which would read as
+  // an unresolvable path.
+  await store.settled();
+  const uri = store.resolveUri(shortcut);
+  return { uri, state: uri ? await diskState(uri) : { kind: "missing" } };
+}
+
+// A permission or connection error: give the real reason and offer nothing, since a
+// re-point on the strength of it could abandon a file that is still there.
+async function reportUnreachable(shortcut: Shortcut, error: string): Promise<void> {
+  const values = { name: shortcutDisplayName(shortcut), path: shortcut.path, error };
+  getOutputChannel().appendLine(l10n("pin.unreachable", values));
+  await vscode.window.showWarningMessage(l10n("pin.unreachable", values));
 }
 
 // The one way an action gets a shortcut's file: resolved AND present on disk, else the
-// recovery prompt is shown and undefined returns. `retry` repeats the calling action
+// matching prompt is shown and undefined returns. `retry` repeats the calling action
 // once the shortcut is re-pointed. A new action must use this rather than resolveUri
 // (a test enforces the list of files that call resolveUri directly).
 export async function existingFileUri(
@@ -74,12 +97,89 @@ export async function existingFileUri(
   shortcut: Shortcut,
   retry: (updated: Shortcut) => Promise<void>
 ): Promise<vscode.Uri | undefined> {
-  const uri = store.resolveUri(shortcut);
-  if (uri && (await fileExists(uri))) {
+  const { uri, state } = await probe(store, shortcut);
+  if (uri && state.kind === "present") {
     return uri;
   }
+  if (state.kind === "unknown") {
+    // Not awaited: it has no buttons, so there is no answer to wait for.
+    void reportUnreachable(shortcut, state.error);
+    return undefined;
+  }
+  // Logged as well as prompted: a run started by a trigger leaves a trace even when
+  // nobody is there to read the notification.
+  const values = { name: shortcutDisplayName(shortcut), path: shortcut.path };
+  getOutputChannel().appendLine(l10n("pin.missing.log", values));
   await handleMissingFile(store, shortcut, { uri, retry });
   return undefined;
+}
+
+/** What an unattended run found where its file should be. */
+export type UnattendedFile =
+  | { readonly kind: "ready"; readonly uri: vscode.Uri }
+  | { readonly kind: "missing"; readonly uri?: vscode.Uri }
+  | { readonly kind: "unreachable"; readonly error: string };
+
+// Shortcut ids with a file prompt still open, so a schedule that fires every few minutes
+// does not stack a new notification on each slot.
+const openPrompts = new Set<string>();
+
+// Raises a prompt without waiting on it: an unattended run must never be held up by a
+// notification nobody is there to answer. A failure inside it is still reported.
+function promptAside(shortcut: Shortcut, prompt: () => Promise<void>): void {
+  const id = shortcut.id;
+  if (openPrompts.has(id)) {
+    return;
+  }
+  openPrompts.add(id);
+  void prompt()
+    .catch((err: unknown) => {
+      const error = err instanceof Error ? err.message : String(err);
+      const name = shortcutDisplayName(shortcut);
+      vscode.window.showErrorMessage(l10n("pin.missing.promptFailed", { name, error }));
+    })
+    .finally(() => openPrompts.delete(id));
+}
+
+// The verdict alone, with no prompt. For a caller that has more to check after this wait
+// and must not notify about a run it then drops.
+export async function inspectUnattendedFile(
+  store: ShortcutStore,
+  shortcut: Shortcut
+): Promise<UnattendedFile> {
+  const { uri, state } = await probe(store, shortcut);
+  if (uri && state.kind === "present") {
+    return { kind: "ready", uri };
+  }
+  return state.kind === "unknown"
+    ? { kind: "unreachable", error: state.error }
+    : { kind: "missing", uri };
+}
+
+// The notification matching a verdict, raised without waiting; nothing for a ready file.
+export function promptUnattended(
+  store: ShortcutStore,
+  shortcut: Shortcut,
+  file: UnattendedFile,
+  retry: (updated: Shortcut) => Promise<void>
+): void {
+  if (file.kind === "unreachable") {
+    promptAside(shortcut, () => reportUnreachable(shortcut, file.error));
+  } else if (file.kind === "missing") {
+    promptAside(shortcut, () => handleMissingFile(store, shortcut, { uri: file.uri, retry }));
+  }
+}
+
+// The existence check for a run nobody asked for just now. Returns at once with the
+// verdict; the caller skips and logs, and the usual notification waits on its own.
+export async function unattendedFile(
+  store: ShortcutStore,
+  shortcut: Shortcut,
+  retry: (updated: Shortcut) => Promise<void>
+): Promise<UnattendedFile> {
+  const file = await inspectUnattendedFile(store, shortcut);
+  promptUnattended(store, shortcut, file, retry);
+  return file;
 }
 
 // Name the shortcut whose file is gone and offer the next steps. The shortcut is never
@@ -93,8 +193,9 @@ export async function handleMissingFile(
   const uri = context.uri;
   if (!uri) {
     // No owning workspace folder: there is nowhere to search and no place a new path
-    // could be saved, so only the fact is reported. Not awaited, nothing follows it.
-    void vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
+    // could be saved, so only the fact is reported. Awaited so an unattended run holds
+    // its one-prompt-per-shortcut slot until the warning is closed.
+    await vscode.window.showWarningMessage(l10n("pin.missingFile", { path: shortcut.path }));
     return;
   }
   // Wrapped before any prompt, while the stored run settings are still the ones the
@@ -116,36 +217,104 @@ export async function handleMissingFile(
     remove,
     reveal
   );
-  if (choice === search) {
-    await searchForMovedFile(store, shortcut, recovery);
-  } else if (choice === relocate) {
-    await relocateShortcut(store, shortcut, recovery);
-  } else if (choice === remove) {
+  if (choice === reveal) {
+    // Changes nothing, so it needs no re-check. The parent folder is revealed:
+    // revealFileInOS on a non-existent path is unreliable.
+    await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.joinPath(uri, ".."));
+    return;
+  }
+  if (choice !== search && choice !== relocate && choice !== remove) {
+    return;
+  }
+  const current = await currentIfStillMissing(store, shortcut);
+  if (!current) {
+    return;
+  }
+  if (choice === remove) {
     // Per-shortcut tracking data is cleared by the store's onDidRemoveShortcut
     // subscriber, so no per-call-site cleanup is needed here.
-    await store.removeShortcut(shortcut);
-    vscode.window.showInformationMessage(l10n("pin.removed", { name }));
-  } else if (choice === reveal) {
-    // Reveal the parent folder: revealFileInOS on a non-existent path is unreliable.
-    await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.joinPath(uri, ".."));
+    // A refused removal has already said why.
+    if (await store.removeShortcut(current)) {
+      vscode.window.showInformationMessage(l10n("pin.removed", { name }));
+    }
+    return;
   }
+  const recover = choice === search ? searchForMovedFile : relocateShortcut;
+  await recover(store, current, recovery);
+}
+
+// The notification can be answered long after it was raised, by when the shortcut may
+// have been re-pointed or removed, or its file restored. Returns the stored shortcut when
+// the choice still applies; otherwise says why it does not. A shared id is refused first,
+// since a lookup by id could return the other copy.
+async function currentIfStillMissing(
+  store: ShortcutStore,
+  shortcut: Shortcut
+): Promise<Shortcut | undefined> {
+  await store.settled();
+  if (refuseSharedId(store, shortcut)) {
+    return undefined;
+  }
+  const name = shortcutDisplayName(shortcut);
+  const current = store.sameShortcut(shortcut);
+  if (!current) {
+    reportUnmatched(store, shortcut);
+    return undefined;
+  }
+  const { state } = await probe(store, current);
+  if (state.kind === "present") {
+    vscode.window.showInformationMessage(l10n("pin.missing.back", { name, path: current.path }));
+    return undefined;
+  }
+  if (state.kind === "unknown") {
+    void reportUnreachable(current, state.error);
+    return undefined;
+  }
+  return current;
+}
+
+// Why no stored shortcut stands for the one a prompt was raised about: re-pointed,
+// removed, or (after a shared-id repair) not told apart from another copy.
+function reportUnmatched(store: ShortcutStore, shortcut: Shortcut): void {
+  const sameId = store.storedAt(shortcut).find((p) => p.id === shortcut.id);
+  if (sameId && sameId.path !== shortcut.path) {
+    reportChanged(sameId);
+    return;
+  }
+  const key = store.findShortcut(shortcut.id) ? "pin.missing.unmatched" : "pin.missing.gone";
+  vscode.window.showWarningMessage(l10n(key, { name: shortcutDisplayName(shortcut) }));
+}
+
+// The shortcut was re-pointed elsewhere while a prompt or picker waited.
+function reportChanged(current: Shortcut): void {
+  const values = { name: shortcutDisplayName(current), path: current.path };
+  vscode.window.showWarningMessage(l10n("pin.missing.changed", values));
 }
 
 // Try Again starts from the shortcut as stored at the time of the click, so an edit
 // made while a prompt waited is kept and a retry that saves cannot write old settings
-// back. Only what the caller changed for this one run is laid over it.
+// back. Only what the caller changed for this one run is laid over it. The shortcut is
+// matched by owning folder and path, since a repair can have left the id on another copy.
 function retryOnCurrent(
   store: ShortcutStore,
   handed: Shortcut,
   retry: (updated: Shortcut) => Promise<void>
 ): (updated: Shortcut) => Promise<void> {
-  const oneOff = oneOffExec(handed.exec, store.findShortcut(handed.id)?.exec);
-  return async () => {
+  const stored = store.sameShortcut(handed) ?? store.findShortcut(handed.id);
+  const oneOff = oneOffExec(handed.exec, stored?.exec);
+  // `updated` supplies the saved path only; the shortcut itself is read again here.
+  return async (updated) => {
     await store.settled();
-    const current = store.findShortcut(handed.id);
+    // The id can have become shared while the offer waited; a lookup by id would then
+    // run the other copy with this row's one-off values.
+    if (refuseSharedId(store, handed)) {
+      return;
+    }
+    const current = store.sameShortcut(handed, updated.path);
     if (!current) {
       const name = shortcutDisplayName(handed);
-      vscode.window.showWarningMessage(l10n("pin.retry.gone", { name }));
+      const key = store.findShortcut(handed.id) ? "pin.retry.unmatched" : "pin.retry.gone";
+      vscode.window.showWarningMessage(l10n(key, { name }));
       return;
     }
     await retry(withOneOffExec(current, oneOff));
@@ -437,9 +606,23 @@ async function saveNewPath(
   target: vscode.Uri
 ): Promise<void> {
   const name = shortcutDisplayName(shortcut);
+  // Checked again here: while the search or picker waited, the id can have become shared
+  // or the shortcut re-pointed. A removed one is left to the store's refusal below.
+  await store.settled();
+  if (refuseSharedId(store, shortcut)) {
+    return;
+  }
+  const current = store.sameShortcut(shortcut);
+  // A removed shortcut is left to the store's refusal below. One still listed but not
+  // matched must not be written by id, which could name another copy.
+  if (!current && store.findShortcut(shortcut.id)) {
+    reportUnmatched(store, shortcut);
+    return;
+  }
+  const subject = current ?? shortcut;
   let saved: boolean;
   try {
-    saved = await store.updateShortcutPath(shortcut, target);
+    saved = await store.updateShortcutPath(subject, target);
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(l10n("pin.search.saveFailed", { name, error }));
@@ -451,9 +634,9 @@ async function saveNewPath(
   }
   // The retry toast is raised first and neither offer waits on the other, so the second
   // offer cannot hide or hold back Try Again.
-  const again = offerRetry(store, shortcut, context);
+  const again = offerRetry(store, subject, context);
   const others = context.uri
-    ? offerSiblingRepoint(store, shortcut, { from: context.uri, to: target })
+    ? offerSiblingRepoint(store, subject, { from: context.uri, to: target })
     : undefined;
   await Promise.all([again, others]);
 }
@@ -466,9 +649,8 @@ async function offerRetry(
 ): Promise<void> {
   const name = shortcutDisplayName(shortcut);
   // Re-read: the store replaces its shortcut objects on refresh, so the old one still
-  // carries the dead path. The lookup is by id, which is generated at random and treated
-  // as unique across both scopes; nothing enforces that on a hand-edited project file.
-  const updated = store.findShortcut(shortcut.id) ?? shortcut;
+  // carries the dead path. Looked up within the same owning folder.
+  const updated = store.storedAt(shortcut).find((p) => p.id === shortcut.id) ?? shortcut;
   const retry = context.retry ? l10n("pin.missing.retry") : undefined;
   const choice = await vscode.window.showInformationMessage(
     l10n("pin.relocated", { name, file: updated.path }),

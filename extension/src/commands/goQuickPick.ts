@@ -10,6 +10,7 @@ import { OPEN_REMOTE_CONTROL_COMMAND } from "../views/remoteControl/remoteContro
 import { telemetry } from "../exec/telemetry";
 import { adbRunHistory } from "../exec/adbRunHistory";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "./sharedIdRepair";
 import {
   GO_CATEGORIES,
   GoCategory,
@@ -326,7 +327,8 @@ async function runGoSource(source: GoSource, stores: GoStores): Promise<void> {
     case "shortcut":
     case "recipe": {
       const shortcut = stores.store.findShortcut(source.id);
-      if (shortcut) {
+      // The picked row is kept by id only, so a shared one is refused rather than guessed.
+      if (shortcut && !refuseSharedId(stores.store, shortcut)) {
         await vscode.commands.executeCommand("saropaWorkspace.activatePin", shortcut);
       }
       return;

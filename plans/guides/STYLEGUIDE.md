@@ -1178,7 +1178,19 @@ Every action that finds a shortcut's file missing calls `handleMissingFile` (`co
 
 When one fix reveals that other items need the same one, raise the first result and its action first, then make one separate offer naming the count and listing each item with its new value. It is non-modal while the list fits a notification (1000 characters) and a dialog with the list as detail past that: nothing the confirmation did not show is changed. Declining names what was left unchanged. The result names what was and was not saved and offers **Undo** whenever anything was written.
 
+### 4.26 Cannot reach is not missing, and nothing unattended waits
+
+Only the file system's "not found" counts as missing. A permission or availability error gets its own message with the real reason and offers no re-point. A run nobody just asked for (scheduled, startup, scheduled routine member) checks the file first, skips, writes a log line, and raises the notification without waiting on it; while one is still open for a shortcut, no second one is raised.
+
+### 4.27 Repairing stored data is offered, never done
+
+A problem found in stored data while loading (such as shortcuts sharing an id) is announced once per session in a non-modal notification that names every item and where it is stored. Nothing is written unless the repair button is chosen; dismissing changes nothing. A list past 1000 characters is offered as **Review...**, which opens a dialog with the list as detail, so no dialog appears unasked. The repair keeps fields it does not know, reports what was and was not written, and offers **Undo**. An action the problem makes unsafe is refused by name, with the repair button attached. An affected row says so itself: a short word leading its description, a warning icon, the same word in the screen-reader label, a hover line naming the fix, and the repair command first in its context menu. A surface that only holds an id refuses rather than guesses which item is meant.
+
 ---
+
+### 4.28 A past error stays on the row's hover until it is outdated
+
+An unattended action's last error is one hover line naming the time and the reason, removed by the next successful unattended run. A masked row shows the time only. A later choice about a specific row acts on that row's folder and path, and refuses with a message when two rows cannot be told apart.
 
 ## Maintaining this guide
 

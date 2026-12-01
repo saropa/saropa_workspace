@@ -6,6 +6,7 @@ import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { l10n } from "../i18n/l10n";
 import { existingFileUri, fileExists, handleMissingFile } from "./missingShortcut";
+import { refuseSharedId } from "./sharedIdRepair";
 
 // True for a file shortcut; otherwise warns by name, since there is no file to act on.
 function isFileShortcut(shortcut: Shortcut): boolean {
@@ -157,7 +158,9 @@ export async function duplicateFile(store: ShortcutStore, shortcut: Shortcut): P
 // in-folder target.
 export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
   const uri = await existingOperand(store, shortcut, (s) => renameFileOnDisk(store, s));
-  if (!uri) {
+  // A shared id is refused before the file is touched: renaming and then re-pointing by id
+  // could move the path of a different shortcut.
+  if (!uri || refuseSharedId(store, shortcut)) {
     return;
   }
   const dir = vscode.Uri.joinPath(uri, "..");
@@ -181,6 +184,11 @@ export async function renameFileOnDisk(store: ShortcutStore, shortcut: Shortcut)
     vscode.window.showWarningMessage(
       l10n("fileOps.exists", { name: input.trim() })
     );
+    return;
+  }
+  // Checked again: the id can have become shared while the name box waited.
+  await store.settled();
+  if (refuseSharedId(store, shortcut)) {
     return;
   }
   await vscode.workspace.fs.rename(uri, target, { overwrite: false });
@@ -241,7 +249,8 @@ export async function copyFileTo(store: ShortcutStore, shortcut: Shortcut): Prom
 // hard delete would be.
 export async function deleteFile(store: ShortcutStore, shortcut: Shortcut): Promise<void> {
   const uri = await existingOperand(store, shortcut, (s) => deleteFile(store, s));
-  if (!uri) {
+  // Refused with the other file actions while the id is shared.
+  if (!uri || refuseSharedId(store, shortcut)) {
     return;
   }
   const fileName = uri.path.split("/").pop() ?? uri.fsPath;
@@ -264,6 +273,11 @@ export async function deleteFile(store: ShortcutStore, shortcut: Shortcut): Prom
     remove
   );
   if (after === remove) {
+    // Removing by id would drop every copy; the id can have become shared meanwhile.
+    await store.settled();
+    if (refuseSharedId(store, shortcut)) {
+      return;
+    }
     // Per-shortcut tracking data is cleared centrally by the store's
     // onDidRemoveShortcut subscriber (extension.ts) — removeShortcut fires that
     // event, so no per-call-site cleanup is needed here (BUG-011 follow-up).
@@ -303,13 +317,23 @@ export async function toggleFileLock(store: ShortcutStore, shortcut: Shortcut): 
     );
     return;
   }
+  // The shared check, so a file that cannot be reached is not offered as missing. A
+  // shared id is refused with the other file actions.
+  const present = await existingFileUri(store, shortcut, (s) => toggleFileLock(store, s));
+  if (!present || refuseSharedId(store, shortcut)) {
+    return;
+  }
   let mode: number;
   try {
     mode = (await fs.promises.stat(uri.fsPath)).mode;
-  } catch {
-    // Missing/unreadable target: same stance as the other file ops — name it and stop
-    // rather than failing the chmod with a cryptic errno.
-    await handleMissingFile(store, shortcut, { uri, retry: (s) => toggleFileLock(store, s) });
+  } catch (err) {
+    // The file was there a moment ago, so this is reported as the lock failing.
+    vscode.window.showErrorMessage(
+      l10n("fileOps.lockFailed", {
+        name: fileName,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
     return;
   }
   const currentlyWritable = (mode & OWNER_WRITE) !== 0;

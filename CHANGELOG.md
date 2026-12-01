@@ -55,7 +55,10 @@ A shortcut whose file moved can now find it again. [saropa.com](https://saropa.c
 ### Added
 
 - When a shortcut's file is missing, the warning now offers **Search Project**: it looks for a file of the same name in the shortcut's project, shows the new path to confirm (or a list, nearest first), saves it and offers to try the action again. The search can be canceled. A very long list shows the 200 nearest, says so, and keeps **Relocate** at the end.
+- The hover of a scheduled shortcut now shows its last scheduled-run error, until a later scheduled run succeeds. A masked shortcut shows only that there was one. It is kept on this machine, not in the shortcuts file.
 - After a shortcut is re-pointed, other shortcuts that lost files from the same folder, and whose files are in the new one, are offered together: one confirmation lists the names and new paths, and the change can be undone. A shortcut whose file has reappeared by then is left alone and named.
+- Shortcuts that share an id (for example after copying a project's shortcuts file by hand) are now detected and named, with **Repair** to give all but one a new id, and **Undo**. Nothing is written unless **Repair** is chosen, and dismissing the notice changes nothing. Until repaired, changes that could land on the wrong copy are refused: removing, renaming, configuring, moving, re-pointing, and renaming, deleting or locking its file. An expired shortcut that shares an id is kept until then.
+- A row whose shortcut shares an id now shows a **shared id** warning, with **Repair Shared Ids** in its context menu and in the Command Palette. Opening or running a row acts on that row's own copy. Places that name a shortcut only by its id (the Launcher, **Go...**, the Planner, the Schedule screen and a keybinding by id) refuse a shared one and offer **Repair**.
 
 ### Changed
 
@@ -63,6 +66,20 @@ A shortcut whose file moved can now find it again. [saropa.com](https://saropa.c
 - Simulate Run, Run with... and Use as Template now check that the file exists and show the same recovery warning when it does not.
 - The missing-file warning for an automatic or recipe shortcut no longer offers **Relocate**, since a new path cannot be saved on it.
 - Canceling the **Relocate** file dialog now says the shortcut was not changed.
+- Scheduled and run-on-startup runs, including file members of a scheduled routine, now check that the file exists first. A run with a missing file is skipped, logged and reported in a notification with the usual recovery choices, without waiting for an answer.
+- A file that cannot be reached (no permission, or a drive or connection that is unavailable) is now reported with the actual reason instead of as missing, with no offer to re-point it. An old missing-file notification no longer acts on a shortcut that was changed, or whose file returned, since it appeared.
+- While a shortcut shares an id, only one copy's schedule runs, and the time it ran is saved to every copy so the same slot is not run again.
+- A scheduled routine or report command that is still running is no longer started a second time by its own schedule unless it allows concurrent runs, and a catch-up that meets a run already in progress is not reported as failed.
+- When the time of a scheduled run cannot be saved, a notification names the shortcut and the other startup and missed runs still happen. The time is also kept on this machine, so a window reload or missed-run check does not run that slot again.
+- **Try Again** and the other missing-file choices act on the shortcut with the same folder and path, even after **Repair** moved its old id to another copy. When two shortcuts cannot be told apart, nothing is done and a message says so.
+- A change to a shortcut whose folder has since been removed from the workspace is no longer written, and a message names the folder.
+- Saves made at the same moment, such as two scheduled runs finishing together or an edit made while one finishes, no longer overwrite each other.
+- A scheduled run that is canceled, never starts, fails, or cannot write its report no longer clears the last error from the hover.
+- **Repair** and its **Undo** keep a shortcut's saved run time and last scheduled-run error with it.
+- A removal that is refused no longer says the shortcut was removed, and an expired shortcut that could not be removed is not offered for **Undo**.
+- A project shortcut whose folder is closed is no longer linked to, or expired by, another folder's git branch.
+- In folders with the same name, each recipe now acts on its own folder.
+
 
 ## [2.14.0]
 

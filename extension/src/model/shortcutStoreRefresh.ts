@@ -123,6 +123,10 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
     this.projectGroups = [...projectGroups].sort((a, b) => a.order - b.order);
     this.globalShortcuts = this.readGlobalShortcuts().sort((a, b) => a.order - b.order);
     this.globalGroups = this.readGlobalGroups().sort((a, b) => a.order - b.order);
+    // A fire time that could not be saved still counts for every due check.
+    this.globalShortcuts.forEach((shortcut) => this.applyHeldRun(shortcut));
+    // Recorded before listeners run, so any action they enable already sees it.
+    this.noteSharedIds();
 
     this._onDidChange.fire();
 
@@ -173,7 +177,8 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
     // Stored explicit shortcuts.
     for (const shortcut of file.pins) {
       shortcut.scope = "project";
-      this.projectShortcutFolder.set(shortcut.id, folder);
+      this.setOwner(shortcut, folder);
+      this.applyHeldRun(shortcut, folder.uri.toString());
       shortcuts.push(shortcut);
     }
 
@@ -187,7 +192,7 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
       file.pins
     );
     for (const shortcut of autoShortcuts) {
-      this.projectShortcutFolder.set(shortcut.id, folder);
+      this.setOwner(shortcut, folder);
       shortcuts.push(shortcut);
     }
 
@@ -213,7 +218,7 @@ export abstract class ShortcutStoreRefresh extends ShortcutStoreRecipeSeed {
     // duplicated.
     const configShortcut = this.configExampleShortcut(folder, file, autoShortcuts);
     if (configShortcut) {
-      this.projectShortcutFolder.set(configShortcut.id, folder);
+      this.setOwner(configShortcut, folder);
       shortcuts.push(configShortcut);
     }
 

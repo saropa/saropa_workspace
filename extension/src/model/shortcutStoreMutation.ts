@@ -53,13 +53,27 @@ export abstract class ShortcutStoreMutation extends ShortcutStoreRestore {
     if (!shortcut.isRecipe || !shortcut.recipeId) {
       return undefined;
     }
-    const folder = this.projectShortcutFolder.get(shortcut.id);
+    const recipeId = shortcut.recipeId;
+    const newId = await this.inTurn(() => this.writePromotion(shortcut, recipeId, enableSchedule));
+    if (newId !== undefined) {
+      await this.refresh();
+    }
+    return newId;
+  }
+
+  // The project-file half of a promotion, run inside the write queue.
+  private async writePromotion(
+    shortcut: Shortcut,
+    recipeId: string,
+    enableSchedule: boolean
+  ): Promise<string | undefined> {
+    const folder = this.writableFolder(shortcut);
     if (!folder) {
       return undefined;
     }
     const file = await this.readProjectFile(folder);
-    if (!file.removedRecipes.includes(shortcut.recipeId)) {
-      file.removedRecipes.push(shortcut.recipeId);
+    if (!file.removedRecipes.includes(recipeId)) {
+      file.removedRecipes.push(recipeId);
     }
     // File the promoted shortcut. A recipe pre-assigned to a built-in default group
     // (recipeDefaultGroupId, keyed by stable recipeId — e.g. the "test" recipe -> the
@@ -70,7 +84,7 @@ export abstract class ShortcutStoreMutation extends ShortcutStoreRestore {
     // recipe -> a "GitHub" group), created on demand, so a promoted recipe still lands in
     // a tidy folder rather than loose at the scope's top level.
     const defaultGroupId = this.defaultGroupsEnabled()
-      ? recipeDefaultGroupId(shortcut.recipeId)
+      ? recipeDefaultGroupId(recipeId)
       : undefined;
     // effectiveDefaultGroupId routes into a hand-made group of the same name when one
     // exists (the synthetic duplicate is suppressed at render), so a promoted recipe and
@@ -101,7 +115,6 @@ export abstract class ShortcutStoreMutation extends ShortcutStoreRestore {
     // the refresh below then drops the hint row.
     await this.dismissRecommendHint();
     await this.writeProjectFile(folder, file);
-    await this.refresh();
     return newId;
   }
 

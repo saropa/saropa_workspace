@@ -33,6 +33,9 @@ export interface RoutineHooks {
   // Resolve a member reference to the live shortcut, or undefined when the member recipe
   // / shortcut is absent (removed, not yet detected). recipeId is tried before pinId.
   resolveMember(member: RoutineMember): Shortcut | undefined;
+  // Why an unattended run must skip this member's file (gone or unreachable), or
+  // undefined to run it. Must not wait on the user.
+  checkUnattendedFile?(shortcut: Shortcut): Promise<string | undefined>;
   // Run one member shortcut to completion through the canonical single-shortcut path (handles
   // file vs action, dependency gating, missing files). Awaited so members run
   // strictly in sequence — overlapping report-writing members would interleave
@@ -64,7 +67,7 @@ export function noteActionFailure(pinId: string): void {
 }
 
 /** True when the shortcut's action failed at or after `since` (this run, not an older one). */
-function actionFailedSince(pinId: string, since: number): boolean {
+export function actionFailedSince(pinId: string, since: number): boolean {
   const failedAt = actionFailures.get(pinId);
   return failedAt !== undefined && failedAt >= since;
 }
@@ -137,6 +140,14 @@ async function runRoutineMember(
       },
       failed: false,
     };
+  }
+
+  // Checked before runMember, which would hold the whole routine on an unanswered
+  // missing-file prompt. Counted as a failure, like a member that no longer resolves.
+  const problem = unattended ? await hooks.checkUnattendedFile?.(resolved) : undefined;
+  if (problem !== undefined) {
+    channel.appendLine(l10n("routine.memberFailed", { member: memberLabel, error: problem }));
+    return { outcome: { label: memberLabel, status: "failed", detail: problem }, failed: true };
   }
 
   // Drop any report path a PRIOR run of this member left, so the post-run peek below
@@ -266,11 +277,14 @@ export async function runRoutine(
 
   if (!routineHooks) {
     channel.appendLine(l10n("routine.notReady", { name }));
+    // Nothing ran: noted so the completion below is not read as a good dispatch.
+    noteActionFailure(shortcut.id);
     shortcutEvents.fireComplete(shortcut.id, "dispatched");
     return;
   }
   if (members.length === 0) {
     vscode.window.showInformationMessage(l10n("routine.empty", { name }));
+    noteActionFailure(shortcut.id);
     shortcutEvents.fireComplete(shortcut.id, "dispatched");
     return;
   }

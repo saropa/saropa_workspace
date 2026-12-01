@@ -13,6 +13,7 @@ import { renderScheduleEditorHtml } from "./scheduleEditorShell";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { buildInsights, WireWork } from "./scheduleEditorInsights";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 
 // The Schedule editor webview — a single-screen form to set ONE shortcut's schedule
 // (daily time, days, repeat interval, cron, run-on-open, enabled) with every field
@@ -202,6 +203,10 @@ export class ScheduleEditorPanel {
     if (!shortcut) {
       vscode.window.showWarningMessage(l10n("scheduleEditor.gone"));
       this.panel.dispose();
+      return;
+    }
+    // The panel can have been open since before the id became shared.
+    if (refuseSharedId(this.store, shortcut)) {
       return;
     }
     const prior = shortcut.schedule;

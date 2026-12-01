@@ -5,6 +5,7 @@ import { ShortcutStore } from "../model/shortcutStore";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { parseHourMinute } from "../exec/schedule";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 
 // Workspace-state key for the hand-arranged Workflow graph's node positions —
 // written here by savePositions() (a user drag) and read by PlannerPanel.push()
@@ -26,7 +27,8 @@ export function findStored(store: ShortcutStore, id: string | undefined): Shortc
 // (terminal vs background channel, working directory) stays identical across surfaces.
 export async function runById(store: ShortcutStore, id?: string): Promise<void> {
   const shortcut = findStored(store, id);
-  if (shortcut) {
+  // A node carries only the id, so a shared one is refused rather than guessed.
+  if (shortcut && !refuseSharedId(store, shortcut)) {
     await vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);
   }
 }
@@ -36,7 +38,8 @@ export async function runById(store: ShortcutStore, id?: string): Promise<void> 
 // it would from the tree view.
 export async function openById(store: ShortcutStore, id?: string): Promise<void> {
   const shortcut = findStored(store, id);
-  if (shortcut) {
+  // Refused for a shared id, as for Run.
+  if (shortcut && !refuseSharedId(store, shortcut)) {
     await vscode.commands.executeCommand("saropaWorkspace.openPin", shortcut);
   }
 }
@@ -64,7 +67,7 @@ export async function runCommandForShortcut(
 // Toggle a shortcut's schedule enabled flag in place — the Pause / Resume gesture.
 export async function toggleEnabled(store: ShortcutStore, id?: string): Promise<void> {
   const shortcut = findStored(store, id);
-  if (!shortcut?.schedule) {
+  if (!shortcut?.schedule || refuseSharedId(store, shortcut)) {
     return;
   }
   const resumed = !shortcut.schedule.enabled;
@@ -99,6 +102,10 @@ export async function retime(
   if (!shortcut?.schedule || typeof atTime !== "string" || !parseHourMinute(atTime)) {
     return;
   }
+  // The drag writes by id.
+  if (refuseSharedId(store, shortcut)) {
+    return;
+  }
   const schedule: ShortcutSchedule = { ...shortcut.schedule, atTime };
   const hadDays = shortcut.schedule.days && shortcut.schedule.days.length > 0;
   if (
@@ -131,7 +138,7 @@ export async function addTrigger(
   event?: SystemEventName
 ): Promise<void> {
   const target = findStored(store, to);
-  if (!target) {
+  if (!target || refuseSharedId(store, target)) {
     return;
   }
   const triggers = target.triggers ? [...target.triggers] : [];
@@ -167,7 +174,7 @@ export async function addTrigger(
 // target or an unset `from`, since a stale drag-disconnect message shouldn't surface an error.
 export async function removeTrigger(store: ShortcutStore, to?: string, from?: string): Promise<void> {
   const target = findStored(store, to);
-  if (!target?.triggers || from === undefined) {
+  if (!target?.triggers || from === undefined || refuseSharedId(store, target)) {
     return;
   }
   // `from` is a shortcut id for a shortcut trigger, or an event id ("event:build")

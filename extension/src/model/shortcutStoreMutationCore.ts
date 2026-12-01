@@ -79,16 +79,21 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
     if (!folder) {
       return false;
     }
-    const file = await this.readProjectFile(folder);
-    file.pins.push({
-      id: this.newId(),
-      scope: "project",
-      order: file.pins.length,
-      ...base,
+    const written = await this.inTurn(async () => {
+      const file = await this.readProjectFile(folder);
+      file.pins.push({
+        id: this.newId(),
+        scope: "project",
+        order: file.pins.length,
+        ...base,
+      });
+      await this.writeProjectFile(folder, file);
+      return true;
     });
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    if (written) {
+      await this.refresh();
+    }
+    return written;
   }
 
   // Duplicate a stored file shortcut into a new sibling entry that points at the SAME
@@ -133,29 +138,36 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
       return true;
     }
 
-    const folder = this.projectShortcutFolder.get(shortcut.id);
-    if (!folder) {
-      return false;
+    const written = await this.inTurn(async () => {
+      const folder = this.writableFolder(shortcut);
+      if (!folder) {
+        return false;
+      }
+      const file = await this.readProjectFile(folder);
+      if (!file.pins.some((p) => p.id === shortcut.id)) {
+        return false;
+      }
+      const created: Shortcut = {
+        id: this.newId(),
+        path: shortcut.path,
+        scope: "project",
+        order: file.pins.length,
+        ...carry,
+      };
+      file.pins.push(created);
+      this.placeAfter(file.pins, created, shortcut.id);
+      await this.writeProjectFile(folder, file);
+      return true;
+    });
+    if (written) {
+      await this.refresh();
     }
-    const file = await this.readProjectFile(folder);
-    if (!file.pins.some((p) => p.id === shortcut.id)) {
-      return false;
-    }
-    const created: Shortcut = {
-      id: this.newId(),
-      path: shortcut.path,
-      scope: "project",
-      order: file.pins.length,
-      ...carry,
-    };
-    file.pins.push(created);
-    this.placeAfter(file.pins, created, shortcut.id);
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    return written;
   }
 
-  async removeShortcut(shortcut: Shortcut): Promise<void> {
+  // False when the write was refused (its folder is closed or unknown), so a caller does
+  // not report, or offer to undo, a removal that never happened.
+  async removeShortcut(shortcut: Shortcut): Promise<boolean> {
     if (shortcut.scope === "global") {
       const shortcuts = this.readGlobalShortcuts().filter((p) => p.id !== shortcut.id);
       await this.writeGlobalShortcuts(shortcuts);
@@ -164,12 +176,27 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
       // safeFire wraps the call so a throwing subscriber cannot abort the removal
       // (which has already completed by this point).
       this.safeFire(this._onDidRemoveShortcut, shortcut.id, "onDidRemoveShortcut");
-      return;
+      return true;
     }
 
-    const folder = this.projectShortcutFolder.get(shortcut.id);
+    if (!(await this.inTurn(() => this.removeFromFile(shortcut)))) {
+      return false;
+    }
+    await this.refresh();
+    // Fire AFTER the write + refresh so subscribers (the centralized per-shortcut
+    // cleanup wired in extension.ts) see a store that has already forgotten the
+    // shortcut, not a stale cache mid-removal.
+    // safeFire wraps the call so a throwing subscriber cannot abort the removal
+    // (already durable on disk) or block sibling subscribers.
+    this.safeFire(this._onDidRemoveShortcut, shortcut.id, "onDidRemoveShortcut");
+    return true;
+  }
+
+  // The project-file half of a removal, run inside the write queue.
+  private async removeFromFile(shortcut: Shortcut): Promise<boolean> {
+    const folder = this.writableFolder(shortcut);
     if (!folder) {
-      return;
+      return false;
     }
     const file = await this.readProjectFile(folder);
     if (shortcut.isAuto) {
@@ -194,13 +221,7 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
     // whose lint sweep had been removed months earlier).
     pruneRoutineMembers(file.pins, shortcut);
     await this.writeProjectFile(folder, file);
-    await this.refresh();
-    // Fire AFTER the write + refresh so subscribers (the centralized per-shortcut
-    // cleanup wired in extension.ts) see a store that has already forgotten the
-    // shortcut, not a stale cache mid-removal.
-    // safeFire wraps the call so a throwing subscriber cannot abort the removal
-    // (already durable on disk) or block sibling subscribers.
-    this.safeFire(this._onDidRemoveShortcut, shortcut.id, "onDidRemoveShortcut");
+    return true;
   }
 
   async renameShortcut(shortcut: Shortcut, label: string): Promise<void> {
@@ -215,17 +236,9 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
       }
       return;
     }
-    const folder = this.projectShortcutFolder.get(shortcut.id);
-    if (!folder) {
-      return;
-    }
-    const file = await this.readProjectFile(folder);
-    const target = file.pins.find((p) => p.id === shortcut.id);
-    if (target) {
+    await this.mutateShortcut(shortcut, (target) => {
       target.label = trimmed || undefined;
-      await this.writeProjectFile(folder, file);
-      await this.refresh();
-    }
+    });
   }
 
   // Re-point a shortcut at a different file — the "relocate" fix for a shortcut whose
@@ -242,7 +255,7 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
         target.path = globalStoredPath(uri);
       });
     }
-    const folder = this.projectShortcutFolder.get(shortcut.id);
+    const folder = this.writableFolder(shortcut);
     if (!folder) {
       return false;
     }
@@ -278,18 +291,24 @@ export abstract class ShortcutStoreMutationCore extends ShortcutStoreAdd {
       await this.refresh();
       return true;
     }
-    const folder = this.projectShortcutFolder.get(shortcut.id);
-    if (!folder) {
-      return false;
+    const written = await this.inTurn(async () => {
+      const folder = this.writableFolder(shortcut);
+      if (!folder) {
+        return false;
+      }
+      const file = await this.readProjectFile(folder);
+      const target = file.pins.find((p) => p.id === shortcut.id);
+      if (!target) {
+        return false;
+      }
+      apply(target);
+      await this.writeProjectFile(folder, file);
+      return true;
+    });
+    // Outside the queue: a pass can take long, and later writes need not wait for it.
+    if (written) {
+      await this.refresh();
     }
-    const file = await this.readProjectFile(folder);
-    const target = file.pins.find((p) => p.id === shortcut.id);
-    if (!target) {
-      return false;
-    }
-    apply(target);
-    await this.writeProjectFile(folder, file);
-    await this.refresh();
-    return true;
+    return written;
   }
 }

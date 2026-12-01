@@ -102,15 +102,17 @@ export abstract class ShortcutStoreSets extends ShortcutStoreMutation {
       return;
     }
     let changed = false;
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      const file = await this.readProjectFile(folder);
-      if (file.activeSet === target) {
-        continue; // already active in this folder
+    await this.inTurn(async () => {
+      for (const folder of vscode.workspace.workspaceFolders ?? []) {
+        const file = await this.readProjectFile(folder);
+        if (file.activeSet === target) {
+          continue; // already active in this folder
+        }
+        this.activateSetInFile(file, target);
+        await this.writeProjectFile(folder, file);
+        changed = true;
       }
-      this.activateSetInFile(file, target);
-      await this.writeProjectFile(folder, file);
-      changed = true;
-    }
+    });
     if (changed) {
       await this.refresh();
     }
@@ -128,18 +130,20 @@ export abstract class ShortcutStoreSets extends ShortcutStoreMutation {
     if (this.setNamesCache.some((n) => sameSetName(n, target))) {
       return "exists";
     }
-    for (const folder of folders) {
-      const file = await this.readProjectFile(folder);
-      // Seed an empty set, then activate it (which stashes the current active set).
-      if (
-        !sameSetName(file.activeSet, target) &&
-        !file.sets.some((s) => sameSetName(s.name, target))
-      ) {
-        file.sets.push({ name: target, pins: [], groups: [] });
+    await this.inTurn(async () => {
+      for (const folder of folders) {
+        const file = await this.readProjectFile(folder);
+        // Seed an empty set, then activate it (which stashes the current active set).
+        if (
+          !sameSetName(file.activeSet, target) &&
+          !file.sets.some((s) => sameSetName(s.name, target))
+        ) {
+          file.sets.push({ name: target, pins: [], groups: [] });
+        }
+        this.activateSetInFile(file, target);
+        await this.writeProjectFile(folder, file);
       }
-      this.activateSetInFile(file, target);
-      await this.writeProjectFile(folder, file);
-    }
+    });
     await this.refresh();
     return "created";
   }
@@ -164,24 +168,26 @@ export abstract class ShortcutStoreSets extends ShortcutStoreMutation {
       return "exists";
     }
     let found = false;
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      const file = await this.readProjectFile(folder);
-      let changed = false;
-      if (file.activeSet === oldName) {
-        file.activeSet = to;
-        changed = true;
-      }
-      for (const s of file.sets) {
-        if (s.name === oldName) {
-          s.name = to;
+    await this.inTurn(async () => {
+      for (const folder of vscode.workspace.workspaceFolders ?? []) {
+        const file = await this.readProjectFile(folder);
+        let changed = false;
+        if (file.activeSet === oldName) {
+          file.activeSet = to;
           changed = true;
         }
+        for (const s of file.sets) {
+          if (s.name === oldName) {
+            s.name = to;
+            changed = true;
+          }
+        }
+        if (changed) {
+          await this.writeProjectFile(folder, file);
+          found = true;
+        }
       }
-      if (changed) {
-        await this.writeProjectFile(folder, file);
-        found = true;
-      }
-    }
+    });
     if (found) {
       await this.refresh();
     }
@@ -209,24 +215,26 @@ export abstract class ShortcutStoreSets extends ShortcutStoreMutation {
     const fallback =
       this.setNamesCache.find((n) => !sameSetName(n, name)) ?? DEFAULT_SET_NAME;
     let found = false;
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      const file = await this.readProjectFile(folder);
-      let changed = false;
-      if (file.activeSet === name) {
-        // Activate the fallback (this stashes the outgoing set under `name`), then
-        // drop that stash so the deleted set's pins are actually gone.
-        this.activateSetInFile(file, fallback);
-        file.sets = file.sets.filter((s) => s.name !== name);
-        changed = true;
-      } else if (file.sets.some((s) => s.name === name)) {
-        file.sets = file.sets.filter((s) => s.name !== name);
-        changed = true;
+    await this.inTurn(async () => {
+      for (const folder of vscode.workspace.workspaceFolders ?? []) {
+        const file = await this.readProjectFile(folder);
+        let changed = false;
+        if (file.activeSet === name) {
+          // Activate the fallback (this stashes the outgoing set under `name`), then
+          // drop that stash so the deleted set's pins are actually gone.
+          this.activateSetInFile(file, fallback);
+          file.sets = file.sets.filter((s) => s.name !== name);
+          changed = true;
+        } else if (file.sets.some((s) => s.name === name)) {
+          file.sets = file.sets.filter((s) => s.name !== name);
+          changed = true;
+        }
+        if (changed) {
+          await this.writeProjectFile(folder, file);
+          found = true;
+        }
       }
-      if (changed) {
-        await this.writeProjectFile(folder, file);
-        found = true;
-      }
-    }
+    });
     if (found) {
       await this.refresh();
     }
@@ -251,21 +259,23 @@ export abstract class ShortcutStoreSets extends ShortcutStoreMutation {
     if (this.setNamesCache.some((n) => sameSetName(n, to))) {
       return "exists";
     }
-    for (const folder of folders) {
-      const file = await this.readProjectFile(folder);
-      const src =
-        file.activeSet === source
-          ? { pins: file.pins, groups: file.groups }
-          : file.sets.find((s) => s.name === source);
-      // A folder that never had the source set still gets an empty copy, so the new
-      // set name exists coherently across the whole workspace.
-      const contents = src
-        ? this.cloneSetContents(src.pins, src.groups)
-        : { pins: [], groups: [] };
-      file.sets.push({ name: to, ...contents });
-      this.activateSetInFile(file, to);
-      await this.writeProjectFile(folder, file);
-    }
+    await this.inTurn(async () => {
+      for (const folder of folders) {
+        const file = await this.readProjectFile(folder);
+        const src =
+          file.activeSet === source
+            ? { pins: file.pins, groups: file.groups }
+            : file.sets.find((s) => s.name === source);
+        // A folder that never had the source set still gets an empty copy, so the new
+        // set name exists coherently across the whole workspace.
+        const contents = src
+          ? this.cloneSetContents(src.pins, src.groups)
+          : { pins: [], groups: [] };
+        file.sets.push({ name: to, ...contents });
+        this.activateSetInFile(file, to);
+        await this.writeProjectFile(folder, file);
+      }
+    });
     await this.refresh();
     return "duplicated";
   }

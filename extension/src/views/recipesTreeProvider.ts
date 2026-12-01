@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { treeIdFolder } from "./shortcutTreeNodes";
 import { Shortcut, ShortcutGroup, isAnnotationShortcut } from "../model/shortcut";
 import { ShortcutStore } from "../model/shortcutStore";
 import { processRegistry } from "../exec/processRegistry";
@@ -105,6 +106,8 @@ export class RecipesTreeProvider implements vscode.TreeDataProvider<vscode.TreeI
       isRunning: processRegistry.isRunning(shortcut.id),
       lastRun: runStatusRegistry.get(shortcut.id),
       isStopping: processRegistry.isStopping(shortcut.id),
+      // Same-named folders repeat recipe ids, which the tree would reject.
+      idFolder: treeIdFolder(this.store, shortcut),
     });
   }
 

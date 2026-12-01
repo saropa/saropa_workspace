@@ -1,8 +1,14 @@
+import * as vscode from "vscode";
 import { Shortcut } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { getOutputChannel } from "./runner";
-import { runStatusRegistry } from "./runStatus";
+import { RunResult, runStatusRegistry } from "./runStatus";
+import { processRegistry } from "./processRegistry";
+import { shortcutEvents } from "./shortcutEvents";
+import { actionFailedSince } from "./routineRunner";
+import { failedRunMessage, scheduleErrors } from "./scheduleErrors";
+import { runKey } from "../model/heldRunTimes";
 import { takeLastReport } from "./lastReport";
 import { firstWorkspacePath } from "./actionRunner";
 import { surfaceRunResult } from "../views/scheduleFeedback";
@@ -11,8 +17,28 @@ import * as path from "path";
 
 // Recording the result of a scheduled fire. Split from scheduler.ts, which keeps the timers.
 
-// How a scheduled fire ended: started, or why it could not start.
-export type FireResult = { started: true } | { started: false; reason: string };
+// How a scheduled fire ended: started, or why it could not start. `busy` marks a fire that
+// only collided with a run already in progress, which is not a failure of the job.
+export type FireResult = { started: true } | { started: false; reason: string; busy?: boolean };
+
+// One entry per id: the copy whose schedule fires. A shared id (a hand-copied project file)
+// has several, and the timers, the fire and the startup passes must all pick the same one,
+// or one slot runs once per copy.
+export function scheduledCopies(store: ShortcutStore): Shortcut[] {
+  const byId = new Map<string, Shortcut>();
+  for (const shortcut of [...store.getProjectShortcuts(), ...store.getGlobalShortcuts()]) {
+    if (!shortcut.paused && shortcut.schedule?.enabled && !byId.has(shortcut.id)) {
+      byId.set(shortcut.id, shortcut);
+    }
+  }
+  return [...byId.values()];
+}
+
+// Names the copy a scheduled-run error belongs to. Keyed by the owning folder even when it
+// has since been closed, so a run that outlives its folder files under the same key.
+export function scheduleKey(store: ShortcutStore, shortcut: Shortcut): string {
+  return runKey(shortcut.scope, store.homeUri(shortcut), shortcut.id);
+}
 
 // Run a scheduled fire and record its result. Wraps the run in try/catch so a
 // thrown run (the non-routine paths do not catch internally) cannot become an
@@ -26,6 +52,12 @@ export async function runAndRecord(
   run: () => Promise<void>
 ): Promise<FireResult> {
   const startedAt = Date.now();
+  // A run with no tracked exit announces only that it was dispatched; a canceled or
+  // never-started one announces nothing.
+  let dispatched = false;
+  const completion = shortcutEvents.onDidComplete((done) => {
+    dispatched ||= done.pinId === shortcut.id && done.outcome === "dispatched";
+  });
   try {
     await run();
   } catch (err) {
@@ -33,15 +65,33 @@ export async function runAndRecord(
     getOutputChannel().appendLine(
       l10n("schedule.runFailed", { time: new Date().toLocaleString(), name, error })
     );
+    // Recorded before the save, whose repaint then shows it (and which may itself throw).
+    scheduleErrors.record(scheduleKey(store, shortcut), plainReason(error));
     await store.updateShortcutScheduleLastRun(shortcut, Date.now(), {
       outcome: "failure",
       reportRelPath: undefined,
     });
     void surfaceRunResult(name, "failure");
     return { started: false, reason: plainReason(error) };
+  } finally {
+    completion.dispose();
   }
-  await recordFireResult(store, shortcut, name, startedAt);
+  // A failed command or macro still reports a dispatch, so its noted failure outranks it.
+  const sent = dispatched && !actionFailedSince(shortcut.id, startedAt);
+  await recordFireResult(store, shortcut, name, { startedAt, dispatched: sent });
   return { started: true };
+}
+
+// A fire that threw instead of returning a result (its run time could not be saved):
+// logged, shown by name, and turned into a result so the caller can carry on.
+export function reportFireError(store: ShortcutStore, shortcut: Shortcut, err: unknown): FireResult {
+  const error = err instanceof Error ? err.message : String(err);
+  const name = scheduleName(shortcut);
+  const values = { time: new Date().toLocaleString(), name, error };
+  getOutputChannel().appendLine(l10n("schedule.runFailed", values));
+  void vscode.window.showErrorMessage(l10n("schedule.fireError", { name, error }));
+  scheduleErrors.record(scheduleKey(store, shortcut), plainReason(error));
+  return { started: false, reason: plainReason(error) };
 }
 
 // Persist a completed scheduled fire's outcome + report, then surface it. Reads the
@@ -57,8 +107,9 @@ async function recordFireResult(
   store: ShortcutStore,
   shortcut: Shortcut,
   name: string,
-  startedAt: number
+  fire: { startedAt: number; dispatched: boolean }
 ): Promise<void> {
+  const { startedAt } = fire;
   const result = runStatusRegistry.get(shortcut.id);
   const fresh = result && result.endedAt >= startedAt ? result : undefined;
   // takeLastReport clears the entry so a later report-less run cannot re-link it.
@@ -70,6 +121,8 @@ async function recordFireResult(
   // report, never a stale one.
   const reportAbs = takeLastReport(shortcut.id);
   const reportRel = reportAbs ? toWorkspaceRelative(reportAbs) : undefined;
+  // Before the save, so its repaint shows the settled hover.
+  noteOutcome(scheduleKey(store, shortcut), shortcut.id, fire, fresh);
   await store.updateShortcutScheduleLastRun(
     shortcut,
     Date.now(),
@@ -77,6 +130,24 @@ async function recordFireResult(
   );
   if (fresh && reportAbs) {
     void surfaceRunResult(name, fresh.outcome, reportAbs);
+  }
+}
+
+// Settles the hover's error line. It is cleared only on a known success, or on a dispatch
+// (a terminal or external run never reports more than that). Anything else, such as a
+// failed command or a report that could not be written, leaves the earlier error.
+function noteOutcome(
+  key: string,
+  pinId: string,
+  fire: { startedAt: number; dispatched: boolean },
+  result: RunResult | undefined
+): void {
+  if (result?.outcome === "failure") {
+    scheduleErrors.record(key, failedRunMessage(result.exitCode));
+  } else if (!result && processRegistry.isRunning(pinId)) {
+    scheduleErrors.watch(key, pinId, fire.startedAt);
+  } else if (result || fire.dispatched) {
+    scheduleErrors.clear(key);
   }
 }
 

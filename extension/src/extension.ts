@@ -33,6 +33,7 @@ import { processRegistry } from "./exec/processRegistry";
 import { metricBadges } from "./exec/metricBadges";
 import { runStatusRegistry } from "./exec/runStatus";
 import { telemetry } from "./exec/telemetry";
+import { scheduleErrors } from "./exec/scheduleErrors";
 import { adbRunHistory } from "./exec/adbRunHistory";
 import { promptMemory } from "./exec/promptMemory";
 import { runOutputs } from "./exec/runOutputs";
@@ -59,6 +60,7 @@ import { wireWatchers, wireFolderWatches } from "./activation/wiringWatchers";
 import { wireTreeViewState, SHOW_ALL_BRANCHES_KEY } from "./activation/viewState";
 import { wireSectionContext } from "./activation/sectionContext";
 import { seedEcosystemAutoPins } from "./activation/ecosystemAutoPins";
+import { watchSharedIds } from "./commands/sharedIdRepair";
 
 // Bind the on-device stores (telemetry, tapped-shortcut tracker, prompt memory,
 // boot sequence) to this context before anything reads them. Split out of activate()
@@ -68,6 +70,8 @@ function initCoreStores(context: vscode.ExtensionContext): void {
   // every run (manual + scheduled) and the Recent group + "Run Shortcut..." palette
   // can read them. On-device only — nothing is transmitted (see the principle).
   telemetry.init(context);
+  // Scheduled-run errors survive a reload, outside the shared shortcuts file.
+  scheduleErrors.init(context.globalState);
 
   // Bind the adb catalog's own run history (Mobile Remote Control's recent/frequent
   // ranking). A separate store from telemetry because its ids are catalog entry ids,
@@ -88,18 +92,19 @@ function initCoreStores(context: vscode.ExtensionContext): void {
   bootSequence.init(context);
 }
 
-// Click dispatcher: single click opens, double click runs. It carries only the
-// shortcut id, so callbacks look the shortcut back up from the store's current cache.
+// Click dispatcher: single click opens, double click runs. It carries the shortcut id, so
+// callbacks look the shortcut back up from the store's current cache; for a shared id it
+// also carries the clicked row, which a lookup by id could not name.
 function createShortcutDispatcher(store: ShortcutStore): DoubleClickDispatcher {
   return new DoubleClickDispatcher(
-    (id) => {
-      const shortcut = store.findShortcut(id);
+    (id, row) => {
+      const shortcut = row ?? store.findShortcut(id);
       if (shortcut) {
         void vscode.commands.executeCommand("saropaWorkspace.openPin", shortcut);
       }
     },
-    (id) => {
-      const shortcut = store.findShortcut(id);
+    (id, row) => {
+      const shortcut = row ?? store.findShortcut(id);
       if (shortcut) {
         void vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);
       }
@@ -176,6 +181,10 @@ async function runPostLoadTasks(
   // Set the initial pinned-path context keys explicitly in case the init-time
   // onDidChange fired before the subscription above was attached.
   syncShortcutPathContext(store);
+
+  // Shortcuts sharing an id (a hand-copied project file) are announced with an offer to
+  // repair them. The scan is not awaited and writes nothing on its own.
+  context.subscriptions.push(watchSharedIds(store));
 
   // Ecosystem-aware auto-pin seeding (BUG-010 follow-up): a fresh project (no
   // explicit shortcut added yet) gets extra auto-pin patterns for its detected

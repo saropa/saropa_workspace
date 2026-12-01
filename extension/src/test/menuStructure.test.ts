@@ -287,3 +287,49 @@ test("the Launcher-only view/title commands are hidden from the Command Palette;
       "view/title) and must stay visible in the Command Palette"
   );
 });
+
+// Evaluates the parts of a row menu's `when` clause these menus use.
+function rowMatches(when: string, view: string, viewItem: string): boolean {
+  const js = when
+    .replace(/viewItem =~ \/(.*?)\//g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+    .replace(/viewItem == (\w+)/g, (_m, v: string) => String(v === viewItem))
+    .replace(/viewItem != (\w+)/g, (_m, v: string) => String(v !== viewItem))
+    .replace(/view == ([\w.]+)/g, (_m, v: string) => String(v === view));
+  assert.match(js, /^(true|false|[\s()!&|])+$/, `unhandled clause: ${when}`);
+  return new Function(`return ${js};`)() as boolean;
+}
+
+// Every contextValue a shortcut or annotation row can carry (see shortcutRowContext).
+const ROW_VALUES = [
+  "shortcut", "shortcutPaused", "shortcutScheduled", "shortcutScheduledPaused", "shortcutRunning",
+  "shortcutStopping", "shortcutAuto", "shortcutRecipe", "shortcutRecipeScheduled",
+  "shortcutRecommendScheduled", "annotationComment", "annotationSeparator",
+];
+const ROW_VIEWS = ["saropaWorkspace.pins", "saropaWorkspace.recipes"];
+
+test("a row with a shared id keeps every menu it had, and gains only Repair", () => {
+  const menus = readManifest().contributes?.menus ?? {};
+  const items = Object.values(menus)
+    .flat()
+    .filter((i) => /view == saropaWorkspace\.(pins|recipes)/.test(i.when ?? "") && i.when!.includes("viewItem"));
+  assert.ok(items.length > 0);
+  const repair = "saropaWorkspace.repairSharedIds";
+  for (const item of items) {
+    // The clause as it read before the suffix was allowed for.
+    const before = item.when!.replaceAll("(SharedId)?", "");
+    for (const view of ROW_VIEWS) {
+      for (const value of ROW_VALUES) {
+        const plain = rowMatches(item.when!, view, value);
+        const shared = rowMatches(item.when!, view, `${value}SharedId`);
+        const where = `${value} in ${view}: ${item.when}`;
+        if (item.command === repair) {
+          assert.equal(plain, false, where);
+          assert.equal(shared, view === "saropaWorkspace.pins", where);
+        } else {
+          const old = rowMatches(before, view, value);
+          assert.deepEqual([plain, shared], [old, old], where);
+        }
+      }
+    }
+  }
+});

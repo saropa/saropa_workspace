@@ -182,3 +182,15 @@ test("pinUntil refuses an auto-pin (recomputed, nowhere to persist)", async () =
   const found = store.getProjectShortcuts().find((p) => p.id === autoShortcut.id);
   assert.equal(found?.expires, undefined);
 });
+
+test("pinUntilBranchChange refuses a project shortcut whose folder is closed", async () => {
+  const { store, shortcut } = await storeWithShortcut();
+  nodeFs.mkdirSync(nodePath.join(tmpDir, ".git"));
+  nodeFs.writeFileSync(nodePath.join(tmpDir, ".git", "HEAD"), "ref: refs/heads/main\n");
+  // Another repo is now first; the shortcut's own folder is gone from the workspace.
+  __setWorkspaceFolders([{ uri: Uri.file(`${tmpDir}/elsewhere`), name: "other", index: 0 }]);
+  let wrote = false;
+  store.setShortcutExpiry = async () => void (wrote = true);
+  await shortcutUntilBranchChange(store, shortcut);
+  assert.equal(wrote, false);
+});

@@ -5,9 +5,13 @@
 
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { __setConfig, __resetConfig } from "./_stub/vscode";
+import { __setConfig, __resetConfig, __errorMessages } from "./_stub/vscode";
 import { Scheduler } from "../exec/scheduler";
 import { feedJobs } from "../exec/feedJobs";
+import { scheduleErrors } from "../exec/scheduleErrors";
+import { runKey } from "../model/heldRunTimes";
+import { shortcutEvents } from "../exec/shortcutEvents";
+import { noteActionFailure } from "../exec/routineRunner";
 import type { Shortcut, ShortcutSchedule } from "../model/shortcut";
 import type { ShortcutStore } from "../model/shortcutStore";
 
@@ -47,6 +51,7 @@ function fakeStore(list: Shortcut[]): ShortcutStore {
     getGlobalShortcuts: () => [],
     findShortcut: (id: string) => list.find((s) => s.id === id),
     onDidChange: () => ({ dispose: () => undefined }),
+    homeUri: () => undefined,
     updateShortcutScheduleLastRun: async (s: Shortcut, at: number) => {
       s.schedule = { ...s.schedule!, lastRun: at };
     },
@@ -260,6 +265,170 @@ test("a start failure reason names files, not folders", async () => {
     await startUp(scheduler);
     assert.deepEqual(feedJobs.get("build"), { state: "failed", reason: "spawn gh ENOENT" });
   } finally {
+    scheduler.dispose();
+  }
+});
+
+// The private per-id fire, as a timer would call it.
+type Fire = (id: string) => Promise<{ started: boolean; busy?: boolean }>;
+const fireOf = (scheduler: Scheduler): Fire =>
+  (scheduler as unknown as { fire: Fire }).fire.bind(scheduler);
+
+// A launcher whose runs stay unfinished until the test releases them, like a long routine.
+function heldLauncher(): { launched: string[]; launch: (s: Shortcut) => Promise<void>; release: () => void } {
+  const launched: string[] = [];
+  const waiting: Array<() => void> = [];
+  return {
+    launched,
+    launch: (s) => {
+      launched.push(s.id);
+      return new Promise<void>((resolve) => waiting.push(resolve));
+    },
+    release: () => waiting.splice(0).forEach((resolve) => resolve()),
+  };
+}
+
+test("an allowConcurrent run still in progress can be overlapped by the next fire", async () => {
+  const held = heldLauncher();
+  const list = [{ ...job("other"), allowConcurrent: true }];
+  const scheduler = new Scheduler(fakeStore(list), { launch: held.launch });
+  const fire = fireOf(scheduler);
+  const first = fire("other");
+  await flush();
+  const second = fire("other");
+  await flush();
+  assert.deepEqual(held.launched, ["other", "other"]);
+  held.release();
+  assert.deepEqual([(await first).started, (await second).started], [true, true]);
+  scheduler.dispose();
+});
+
+test("a single-instance run still in progress is not started again, and is marked busy", async () => {
+  const held = heldLauncher();
+  const scheduler = new Scheduler(fakeStore([job("other")]), { launch: held.launch });
+  const fire = fireOf(scheduler);
+  const first = fire("other");
+  await flush();
+  const second = await fire("other");
+  assert.deepEqual([second.started, second.busy], [false, true]);
+  assert.deepEqual(held.launched, ["other"]);
+  held.release();
+  await first;
+  scheduler.dispose();
+});
+
+test("a catch-up that collides with a run in progress is not published as a failure", async () => {
+  const held = heldLauncher();
+  const scheduler = new Scheduler(fakeStore([job("build")]), { launch: held.launch });
+  const first = fireOf(scheduler)("build");
+  await flush();
+  await startUp(scheduler);
+  assert.deepEqual(held.launched, ["build"]);
+  assert.equal(feedJobs.get("build"), undefined);
+  held.release();
+  await first;
+  scheduler.dispose();
+});
+
+test("a store change during a run does not fire the claimed slot again", async () => {
+  const held = heldLauncher();
+  const now = new Date();
+  const atTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const list = [job("other", { atTime, catchUp: false })];
+  let changed = (): void => undefined;
+  const store = { ...fakeStore(list), onDidChange: (listener: () => void) => ((changed = listener), { dispose: () => undefined }) };
+  const scheduler = new Scheduler(store as unknown as ShortcutStore, { launch: held.launch });
+  const first = fireOf(scheduler)("other");
+  await flush();
+  changed();
+  mock.timers.tick(1_000);
+  await flush();
+  assert.deepEqual(held.launched, ["other"]);
+  held.release();
+  await first;
+  scheduler.dispose();
+});
+
+// A store that cannot save one shortcut's run time, as with an unwritable shortcuts file.
+function unwritableFor(id: string, list: Shortcut[]): ShortcutStore {
+  const store = fakeStore(list);
+  const save = store.updateShortcutScheduleLastRun.bind(store);
+  store.updateShortcutScheduleLastRun = async (s, at) => {
+    if (s.id === id) {
+      throw new Error("read-only file");
+    }
+    await save(s, at);
+  };
+  return store;
+}
+
+const PASSES: Array<[string, Partial<ShortcutSchedule>]> = [
+  ["missed", {}],
+  ["startup", { runOnStartup: true, catchUp: false, atTime: undefined }],
+];
+
+for (const [pass, over] of PASSES) {
+  test(`a run time that cannot be saved is shown and does not end the ${pass} pass`, async () => {
+    const launched: string[] = [];
+    const list = [job("build", over), job("lint", over)];
+    const scheduler = new Scheduler(unwritableFor("build", list), { launch: async (s) => void launched.push(s.id) });
+    try {
+      await startUp(scheduler);
+      assert.ok(launched.includes("lint"), "the next job still ran");
+      assert.ok(__errorMessages().includes("Scheduled run of build could not be completed: read-only file"));
+      assert.notEqual(feedJobs.get("build")?.state, "queued");
+      assert.equal(feedJobs.get("lint"), undefined);
+    } finally {
+      scheduler.dispose();
+    }
+  });
+}
+
+test("a failed scheduled run is remembered until a later run succeeds", async () => {
+  const key = runKey("project", undefined, "other");
+  scheduleErrors.clear(key);
+  let broken = true;
+  const scheduler = new Scheduler(fakeStore([job("other")]), {
+    launch: async () => {
+      if (broken) {
+        throw new Error("no such tool");
+      }
+      // A real launch of this kind announces its dispatch, which is what clears the error.
+      shortcutEvents.fireComplete("other", "dispatched");
+    },
+  });
+  try {
+    await fireOf(scheduler)("other");
+    assert.equal(scheduleErrors.get(key)?.message, "no such tool");
+    broken = false;
+    await fireOf(scheduler)("other");
+    assert.equal(scheduleErrors.get(key), undefined);
+  } finally {
+    scheduler.dispose();
+  }
+});
+
+test("a run that neither succeeds nor dispatches keeps the earlier error", async () => {
+  const key = runKey("project", undefined, "other");
+  scheduleErrors.record(key, "earlier");
+  let failedAction = false;
+  const scheduler = new Scheduler(fakeStore([job("other")]), {
+    // First a canceled or never-started run (silent), then a failed command (dispatch).
+    launch: async () => {
+      if (failedAction) {
+        noteActionFailure("other");
+        shortcutEvents.fireComplete("other", "dispatched");
+      }
+    },
+  });
+  try {
+    await fireOf(scheduler)("other");
+    assert.equal(scheduleErrors.get(key)?.message, "earlier");
+    failedAction = true;
+    await fireOf(scheduler)("other");
+    assert.equal(scheduleErrors.get(key)?.message, "earlier");
+  } finally {
+    scheduleErrors.clear(key);
     scheduler.dispose();
   }
 });

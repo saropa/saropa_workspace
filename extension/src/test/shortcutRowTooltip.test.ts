@@ -130,3 +130,22 @@ test("an unknown tint id adds no color line", () => {
   const withUnknown = buildShortcutTooltipLines(input({ customColor: "saropaWorkspace.tint.nope" }));
   assert.deepEqual(withUnknown, buildShortcutTooltipLines(input()));
 });
+
+const scheduled = { ...fileShortcut, schedule: { enabled: true, atTime: "09:00" } } as Shortcut;
+const failure = { message: "bad file src/a.ts\n[x](command:y)", at: 0 };
+
+test("the last scheduled-run error is shown on one line, as plain text", () => {
+  const lines = buildShortcutTooltipLines(input({ shortcut: scheduled, scheduleError: failure }));
+  assert.ok(lines.some((l) => l.endsWith("bad file src/a.ts [x](command:y)")));
+});
+
+test("a masked shortcut says a scheduled run failed without the reason", () => {
+  const text = buildShortcutTooltipLines(input({ shortcut: scheduled, masked: true, scheduleError: failure })).join("\n");
+  assert.ok(text.includes("had an error"));
+  assert.ok(!text.includes("src/a.ts"));
+});
+
+test("an unscheduled shortcut shows no scheduled-run error", () => {
+  const text = buildShortcutTooltipLines(input({ scheduleError: failure })).join("\n");
+  assert.ok(!text.includes("command:y"));
+});

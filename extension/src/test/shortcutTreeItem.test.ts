@@ -127,3 +127,16 @@ test("a separator row is a rule of forty dashes with the separator role", () => 
   assert.equal(item.command, undefined);
   assert.deepEqual((item as unknown as { accessibilityInformation: unknown }).accessibilityInformation, { label: l10n("a11y.separator"), role: "separator" });
 });
+
+test("each copy of a shared id gets its own tree id, a warning and the repair menu value", () => {
+  // Resolved, so the warning icon comes from the shared id and not from an unresolvable file.
+  const resolvedUri = Uri.file("/proj/src/app.ts") as never;
+  const first = row(file(), { sharedCopy: 0, resolvedUri });
+  const second = row(file(), { sharedCopy: 1, resolvedUri });
+  assert.notEqual(first.id, second.id);
+  assert.equal(first.contextValue, "shortcutSharedId");
+  assert.ok(String(first.description).startsWith(l10n("pin.sharedId.rowBadge")));
+  assert.equal((first.iconPath as { id: string }).id, "warning");
+  assert.ok(a11y(first).endsWith(l10n("pin.sharedId.rowBadge")));
+  assert.ok(String(first.tooltip).includes(l10n("pin.sharedId.rowTooltip")));
+});

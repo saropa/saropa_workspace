@@ -48,6 +48,8 @@ function source(name: string, body: string): { store: ShortcutStore; shortcut: S
   const store = {
     resolveUri: () => Uri.file(`${dir}/${name}`),
     findShortcut: () => undefined,
+    sameShortcut: () => undefined,
+    settled: async () => undefined,
   } as unknown as ShortcutStore;
   return { store, shortcut };
 }
@@ -108,7 +110,7 @@ test("a non-file or unresolvable shortcut is refused", async () => {
   await useAsTemplate({} as ShortcutStore, shell);
   assert.equal(warn.length, 1);
   const gone = { id: "g", path: "gone.ts", scope: "project" } as Shortcut;
-  await useAsTemplate({ resolveUri: () => undefined } as unknown as ShortcutStore, gone);
+  await useAsTemplate({ settled: async () => undefined, resolveUri: () => undefined } as unknown as ShortcutStore, gone);
   assert.equal(warn.length, 2);
 });
 
@@ -137,7 +139,7 @@ test("a copy is refused, naming the new file, when the source folder is a link",
     return;
   }
   const shortcut = { id: "t", path: "linked/user_card.py", scope: "project" } as Shortcut;
-  const store = { resolveUri: () => Uri.file(`${dir}/linked/user_card.py`) } as unknown as ShortcutStore;
+  const store = { settled: async () => undefined, resolveUri: () => Uri.file(`${dir}/linked/user_card.py`) } as unknown as ShortcutStore;
   __setInputHandler(async () => "order");
   await useAsTemplate(store, shortcut);
   assert.match(warn[0], /order\.py/);

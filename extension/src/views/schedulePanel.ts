@@ -9,6 +9,7 @@ import { runStatusRegistry } from "../exec/runStatus";
 import { validateReportPath } from "../exec/trendReports";
 import { firstWorkspacePath } from "../exec/actionRunner";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 import { formatWhen } from "./scheduleStatusBar";
 import { SCHEDULE_STYLE, SCHEDULE_SCRIPT } from "./schedulePanelAssets";
 
@@ -171,6 +172,10 @@ export class SchedulePanel {
     const shortcut = this.store.findShortcut(id);
     if (!shortcut) {
       vscode.window.showWarningMessage(l10n("schedulePanel.itemGone"));
+      return;
+    }
+    // The row posts only the id, so a shared one is refused rather than guessed.
+    if (refuseSharedId(this.store, shortcut)) {
       return;
     }
     await vscode.commands.executeCommand("saropaWorkspace.runPin", shortcut);

@@ -3,12 +3,14 @@ import { Shortcut, ShortcutGroup, ShortcutScope } from "../model/shortcut";
 import { ShortcutStore } from "../model/shortcutStore";
 import { processRegistry } from "../exec/processRegistry";
 import { runStatusRegistry } from "../exec/runStatus";
+import { scheduleErrors } from "../exec/scheduleErrors";
 import { shortcutBadges } from "../exec/shortcutBadges";
 import { metricBadges } from "../exec/metricBadges";
 import { telemetry } from "../exec/telemetry";
 import { tappedShortcuts } from "../model/tappedShortcuts";
 import { BranchTracker } from "../exec/gitBranch";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 import { ShortcutFilterState, shortcutMatchesFilter } from "./shortcutFilter";
 import {
   ShortcutFolderItem,
@@ -70,6 +72,8 @@ export class ShortcutsTreeProvider
     metricBadges.onDidChange(() => this._onDidChangeTreeData.fire());
     processRegistry.onDidChange(() => this._onDidChangeTreeData.fire());
     runStatusRegistry.onDidChange(() => this._onDidChangeTreeData.fire());
+    // A scheduled-run error recorded or cleared changes a row's hover.
+    scheduleErrors.onDidChange(() => this._onDidChangeTreeData.fire());
     // A new lint/test sweep badge (severity counts / test tally) repaints the row.
     shortcutBadges.onDidChange(() => this._onDidChangeTreeData.fire());
     // A recorded run (or a reset) changes the Recent group's contents.
@@ -299,6 +303,11 @@ export class ShortcutsTreeProvider
 
     const moveTarget = resolveDropTarget(target, shortcuts);
     if (!moveTarget) {
+      return;
+    }
+    // A move goes by id and would drag every copy along. `some` stops at the first, so one
+    // message is shown.
+    if (shortcuts.some((s) => refuseSharedId(this.store, s))) {
       return;
     }
     await this.store.moveShortcuts(shortcuts, moveTarget);

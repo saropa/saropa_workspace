@@ -44,6 +44,8 @@ export interface ShortcutRowDescriptionInput {
   // are open and the shortcut is project-scoped — disambiguates which
   // .vscode/saropa-workspace.json owns it.
   readonly owningFolder: string | undefined;
+  // True when the stored id is shared; the row leads with a warning word.
+  readonly sharedId?: boolean;
 }
 
 // The row's description text, plus the metric value formatted for reuse: the tooltip
@@ -176,6 +178,8 @@ export function buildShortcutRowDescription(
       : undefined;
   const metricText = computeRowMetricText(metricBadge, masked);
 
+  // Leads the description, so a narrow sidebar does not cut it off.
+  const sharedBadge = input.sharedId ? l10n("pin.sharedId.rowBadge") : undefined;
   let description: string;
   // A Recent entry leads with when it last ran (and a hint if it was a scheduled
   // fire), since "how recently" is the reason it is in this group; otherwise the
@@ -188,7 +192,7 @@ export function buildShortcutRowDescription(
     const tag = tagToken ? ` ${tagToken}` : "";
     // A masked shortcut's detail is hidden, so a Recent entry shows only when it ran,
     // never the path — `detail` is undefined under mask.
-    description = detail ? `${when}${tag} · ${detail}` : `${when}${tag}`;
+    description = [sharedBadge, `${when}${tag}`, detail].filter((part) => part).join(" · ");
   } else {
     // A shortcut with expiry set (WOW #9) shows a compact countdown / branch chip so the
     // row carries its pending self-removal at a glance; the full condition is in
@@ -211,7 +215,7 @@ export function buildShortcutRowDescription(
     // The " · " delimiter must never appear inside a segment value — each
     // formatter returns a short, self-contained token. Tests split on it to
     // assert individual segments.
-    description = [badgeLead, delta, badge, expiryChip, detail, metricText, folderTag]
+    description = [sharedBadge, badgeLead, delta, badge, expiryChip, detail, metricText, folderTag]
       .filter((part) => part)
       .join(" · ");
   }

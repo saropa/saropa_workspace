@@ -20,6 +20,8 @@ const store = {
   get onDidChange() { return changes.event; },
   getRecipeGroups: () => groups,
   getRecipeShortcuts: () => recipes,
+  // Rows look here for a repeated id; the real list holds the recipe shortcuts too.
+  getProjectShortcuts: () => recipes,
   resolveUri: (s: Shortcut) => Uri.file(`/proj/${s.path}`),
 } as unknown as ShortcutStore;
 const group = (id: string, order: number, parentId?: string): ShortcutGroup =>

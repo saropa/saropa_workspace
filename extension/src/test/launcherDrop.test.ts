@@ -58,6 +58,7 @@ function context(): LauncherMessageContext {
   ]);
   const store = {
     findShortcut: (id: string): Shortcut | undefined => byId.get(id),
+    isSharedId: (): boolean => false,
     resolveUri: (s: Shortcut): unknown => Uri.file("/repo/" + s.path),
     moveShortcuts: async (shortcuts: Shortcut[], target: MoveTarget): Promise<void> => {
       movedShortcuts.push({ shortcuts, target });

@@ -33,6 +33,7 @@ import { telemetry } from "../exec/telemetry";
 import { openShortcut } from "../commands/shortcutOpen";
 import { runShortcutCommand } from "../commands/shortcutExecution";
 import { handleMissingFile } from "../commands/missingShortcut";
+import { repairSharedIds } from "../commands/sharedIdRepair";
 import type { Shortcut } from "../model/shortcut";
 
 let dir: string;
@@ -450,4 +451,56 @@ test("a stat error other than not-found does not offer re-pointing", async () =>
   await swapped(workspace.fs, "stat", denied, () => openShortcut(store, cap));
   assert.equal(pathOf(a), "scripts/a.py");
   assert.equal(__infoMessages().length, 2);
+});
+
+test("Try Again is refused when the id became shared while the offer waited", async () => {
+  const pin = await movedShortcut("scripts/media/cap.py");
+  const config = `${dir}/.saropa/saropa-workspace.json`;
+  const answer = async (message: string, ...buttons: string[]): Promise<string | undefined> => {
+    if (message.startsWith("Re-pointed")) {
+      // A hand-copied entry appears before the click.
+      const doc = JSON.parse(nodeFs.readFileSync(config, "utf8"));
+      doc.pins.push({ ...doc.pins[0], order: 9 });
+      nodeFs.writeFileSync(config, JSON.stringify(doc));
+      await store.refresh();
+    }
+    return buttons[0];
+  };
+  await swapped(window, "showInformationMessage", answer, () => openShortcut(store, pin));
+  assert.match(__warningMessages().at(-1)!, /^cap\.py shares its id/);
+  assert.deepEqual([...__openedDocuments()], []);
+});
+
+// Re-points a moved file, adds a hand-copied entry before Try Again is clicked, repairs the
+// ids and then clicks.
+async function retryAfterRepair(copy: Record<string, unknown>): Promise<Shortcut> {
+  const pin = await movedShortcut("scripts/media/cap.py");
+  const config = `${dir}/.saropa/saropa-workspace.json`;
+  const answer = async (message: string, ...buttons: string[]): Promise<string | undefined> => {
+    if (message.startsWith("Re-pointed")) {
+      const doc = JSON.parse(nodeFs.readFileSync(config, "utf8"));
+      doc.pins.push({ ...doc.pins[0], ...copy });
+      nodeFs.writeFileSync(config, JSON.stringify(doc));
+      await store.refresh();
+      await repairSharedIds(store);
+      return buttons[0];
+    }
+    return message.startsWith("Found") ? buttons[0] : undefined;
+  };
+  await swapped(window, "showInformationMessage", answer, () => openShortcut(store, pin));
+  return pin;
+}
+
+test("Try Again after a repair runs the shortcut acted on, not the copy that kept the id", async () => {
+  write("other.py");
+  // The copy sorts first, so it takes the id when the repair runs.
+  const pin = await retryAfterRepair({ path: "other.py", order: -1 });
+  assert.equal(store.findShortcut(pin.id)!.path, "other.py");
+  assert.deepEqual([...__openedDocuments()], [`${dir}/scripts/media/cap.py`]);
+});
+
+test("Try Again is refused when a repair leaves two shortcuts with the same folder and path", async () => {
+  await retryAfterRepair({ order: 9 });
+  assert.match(__warningMessages().at(-1)!, /^cap\.py could not be matched/);
+  assert.deepEqual([...__openedDocuments()], []);
 });

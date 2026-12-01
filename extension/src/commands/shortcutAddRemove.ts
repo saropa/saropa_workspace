@@ -5,6 +5,7 @@ import { defaultGroupLabel } from "../model/shortcutStoreShared";
 import { detectRunTargets, RunTarget } from "../exec/runTargets";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "./sharedIdRepair";
 
 // Add/remove commands that turn a file into a shortcut (or back): the line-shortcut
 // gesture, the plain add/remove-by-uri commands, and the post-add run-target offer.
@@ -117,11 +118,17 @@ export async function removeShortcutForUri(
     );
     return;
   }
+  // Removing by id would drop every copy, not only the one for this file.
+  if (refuseSharedId(store, shortcut)) {
+    return;
+  }
   const name = shortcutDisplayName(shortcut);
   // Per-shortcut tracking data (run-status badge, watch cooldown, repeat-invocation
   // guard) is cleared centrally by the store's onDidRemoveShortcut subscriber wired
   // in extension.ts — removeShortcut fires that event, so no per-call-site cleanup
   // is needed here (BUG-011 follow-up: a duplicated call here was easy to miss).
-  await store.removeShortcut(shortcut);
-  vscode.window.showInformationMessage(l10n("pin.removed", { name }));
+  // A refused removal has already said why.
+  if (await store.removeShortcut(shortcut)) {
+    vscode.window.showInformationMessage(l10n("pin.removed", { name }));
+  }
 }

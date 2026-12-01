@@ -78,11 +78,13 @@ function fakeStore(shortcuts: Shortcut[], folder?: vscode.WorkspaceFolder) {
   const removed: string[] = [];
   const restored: string[] = [];
   const store = {
+    isSharedId: () => false,
     getProjectShortcuts: () => shortcuts.filter((s) => !removed.includes(s.id)),
     getGlobalShortcuts: () => [],
     folderOf: () => folder,
-    removeShortcut: async (s: Shortcut) => void removed.push(s.id),
-    restoreShortcut: async (s: Shortcut) => void restored.push(s.id),
+    // Both report a write that happened, as the real store does.
+    removeShortcut: async (s: Shortcut) => (removed.push(s.id), true),
+    restoreShortcut: async (s: Shortcut) => (restored.push(s.id), true),
   } as unknown as ShortcutStore;
   return { store, removed, restored };
 }
@@ -178,4 +180,24 @@ test("an open workspace folder gets a HEAD watcher, and dispose releases it", as
   assert.equal(created, 1);
   e.dispose();
   assert.equal(disposed, 1);
+});
+
+test("a project shortcut with a closed folder is not judged by the first folder's branch", async () => {
+  stub.__setWorkspaceFolders([gitProject("feature")]);
+  const global = { ...sh("global", { onBranchAway: "main" }), scope: "global" } as Shortcut;
+  const { store, removed } = fakeStore([sh("closed", { onBranchAway: "main" }), global], undefined);
+  const e = new ShortcutExpiry(store);
+  await settle();
+  e.dispose();
+  assert.deepEqual(removed, ["global"]);
+});
+
+test("a refused removal is neither announced nor offered for Undo", async () => {
+  choice = "Undo";
+  const { store, restored } = fakeStore([sh("a", { at: 1 })]);
+  store.removeShortcut = async () => false;
+  const e = new ShortcutExpiry(store);
+  await settle();
+  e.dispose();
+  assert.deepEqual([infos, restored], [[], []]);
 });

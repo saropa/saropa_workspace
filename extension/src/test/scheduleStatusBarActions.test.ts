@@ -47,6 +47,7 @@ function fakeStore(live: Shortcut): {
   let saved: ShortcutSchedule | undefined;
   const store = {
     findShortcut: (id: string) => (id === live.id ? live : undefined),
+    isSharedId: () => false,
     updateShortcutSchedule: async (_s: Shortcut, next: ShortcutSchedule | undefined) => {
       saved = next;
     },

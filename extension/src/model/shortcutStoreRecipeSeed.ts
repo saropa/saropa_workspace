@@ -58,7 +58,9 @@ export abstract class ShortcutStoreRecipeSeed extends ShortcutStoreRecipes {
     const recipeShortcuts: Shortcut[] = [];
     for (const { folder, shortcuts } of perFolder) {
       for (const shortcut of shortcuts) {
-        this.projectShortcutFolder.set(shortcut.id, folder);
+        // Per object too: same-named folders repeat recipe ids, and the id map alone
+        // would send every copy to the last folder.
+        this.setOwner(shortcut, folder);
         recipeShortcuts.push(shortcut);
       }
     }
@@ -86,25 +88,7 @@ export abstract class ShortcutStoreRecipeSeed extends ShortcutStoreRecipes {
       // still reading must not queue a duplicate repair of the same folder.
       this.repairedFolders.add(key);
       try {
-        const file = await this.readProjectFile(folder);
-        // Serialized BEFORE the prune, which mutates in place — this is the snapshot
-        // the repair was computed from.
-        const before = JSON.stringify(file);
-        if (pruneSuppressedRoutineMembers(file.pins, file.removedRecipes) === 0) {
-          continue;
-        }
-        // Optimistic concurrency: re-read immediately before writing and abandon the
-        // repair if the file moved underneath us. This repair is the only automatic
-        // writer, but a second window on the same folder runs its own on an
-        // independent schedule with no lock between them, so a repair computed from
-        // a stale snapshot could otherwise overwrite a change made in the interim.
-        // Abandoning is safe: the repair is idempotent, and the next window to open
-        // recomputes it from whatever the file then says.
-        const beforeWrite = JSON.stringify(await this.readProjectFile(folder));
-        if (beforeWrite !== before) {
-          continue;
-        }
-        await this.writeProjectFile(folder, file);
+        await this.inTurn(() => this.repairFolderRoutines(folder));
       } catch (err) {
         // A repair that cannot be written is not worth breaking the tree over; the
         // routine keeps failing loudly, which is the pre-repair behavior.
@@ -113,6 +97,29 @@ export abstract class ShortcutStoreRecipeSeed extends ShortcutStoreRecipes {
         );
       }
     }
+  }
+
+  // One folder's repair, run as a queued read-modify-write.
+  private async repairFolderRoutines(folder: vscode.WorkspaceFolder): Promise<void> {
+    const file = await this.readProjectFile(folder);
+    // Serialized BEFORE the prune, which mutates in place — this is the snapshot
+    // the repair was computed from.
+    const before = JSON.stringify(file);
+    if (pruneSuppressedRoutineMembers(file.pins, file.removedRecipes) === 0) {
+      return;
+    }
+    // Optimistic concurrency: re-read immediately before writing and abandon the
+    // repair if the file moved underneath us. This repair is the only automatic
+    // writer, but a second window on the same folder runs its own on an
+    // independent schedule with no lock between them, so a repair computed from
+    // a stale snapshot could otherwise overwrite a change made in the interim.
+    // Abandoning is safe: the repair is idempotent, and the next window to open
+    // recomputes it from whatever the file then says.
+    const beforeWrite = JSON.stringify(await this.readProjectFile(folder));
+    if (beforeWrite !== before) {
+      return;
+    }
+    await this.writeProjectFile(folder, file);
   }
 
   // Run recipe detection for every folder in parallel, fault-isolated per folder —

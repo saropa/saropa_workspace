@@ -7,6 +7,7 @@ import { COLOR_CHOICES } from "../commands/configureAppearance";
 import { ICON_CATEGORIES, ICON_KEYWORDS } from "./iconCatalog";
 import { CUSTOMIZE_STYLE, CUSTOMIZE_SCRIPT } from "./customizeAssets";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 import { guessTagsFromContent } from "./customizeTagGuesser";
 import { resolveAllColorHexes } from "./tintHexResolver";
 // Local alias keeps every `esc(...)` call site in this file unchanged; the escaping
@@ -159,6 +160,10 @@ export class CustomizePanel {
     if (!shortcut) {
       vscode.window.showWarningMessage(l10n("appearance.autoUnsupported"));
       this.panel.dispose();
+      return;
+    }
+    // The panel can have been open since before the id became shared.
+    if (refuseSharedId(this.store, shortcut)) {
       return;
     }
     // The payload comes from the page, so each field is checked for its type before use.

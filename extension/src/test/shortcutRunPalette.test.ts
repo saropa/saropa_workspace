@@ -85,6 +85,8 @@ function recordingStore(project: Shortcut[], global: Shortcut[] = [], groups: Ar
   const base = store(project, global) as unknown as Record<string, unknown>;
   const full = {
     ...base,
+    // A run waits out any refresh pass before resolving its file; none runs here.
+    settled: (): Promise<void> => Promise.resolve(),
     resolveUri: (s: Shortcut): undefined => (reached.push(s), undefined),
     findShortcut: (id: string): Shortcut | undefined => [...project, ...global].find((p) => p.id === id),
     getGroups: () => groups,

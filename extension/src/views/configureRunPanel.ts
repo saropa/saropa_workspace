@@ -10,6 +10,7 @@ import { detectInterpreters } from "../exec/interpreterDetect";
 import { renderConfigureRunHtml } from "./configureRunShell";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 
 // The Configure Run webview form — a single screen that shows EVERY run parameter of one
 // shortcut at once (command prefix, arguments, working directory, environment variables,
@@ -309,6 +310,10 @@ export class ConfigureRunPanel {
     if (!shortcut) {
       vscode.window.showWarningMessage(l10n("configure.autoUnsupported"));
       this.panel.dispose();
+      return;
+    }
+    // The panel can have been open since before the id became shared.
+    if (refuseSharedId(this.store, shortcut)) {
       return;
     }
     const { exec, conc } = this.toWork(wire);

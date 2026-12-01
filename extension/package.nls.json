@@ -129,6 +129,7 @@
   "command.setMetric.title": "Set Live Metric...",
   "command.renamePin.title": "Rename",
   "command.unpin.title": "Remove",
+  "command.repairSharedIds.title": "Repair Shared Ids",
   "command.restoreAutoPins.title": "Restore Auto-Shortcuts",
   "command.importFavorites.title": "Import Favorites from Other Extensions",
   "command.scanSiblingFavorites.title": "Scan Sibling Projects for Favorites...",

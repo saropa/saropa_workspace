@@ -118,11 +118,20 @@ test("linking with no repository folder open warns", async () => {
   assert.match(warn[0], /no git repository is open/);
 });
 
-test("linking falls back to the first workspace folder when the shortcut has none", async () => {
+test("linking a global shortcut falls back to the first workspace folder", async () => {
+  stub.__setWorkspaceFolders([repoOn("dev")]);
+  const { store, branches } = fakeStore(undefined);
+  await toggleBranchLink(store, file({ scope: "global" }));
+  assert.deepEqual(branches, ["dev"]);
+});
+
+// A project shortcut with no owning folder has had its folder closed.
+test("a project shortcut with a closed folder is refused, not bound to another repo", async () => {
   stub.__setWorkspaceFolders([repoOn("dev")]);
   const { store, branches } = fakeStore(undefined);
   await toggleBranchLink(store, file());
-  assert.deepEqual(branches, ["dev"]);
+  assert.deepEqual(branches, []);
+  assert.match(warn[0], /no git repository is open/);
 });
 
 test("an unreadable branch (no .git) leaves the shortcut unlinked", async () => {

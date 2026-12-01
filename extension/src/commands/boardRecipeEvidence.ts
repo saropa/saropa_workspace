@@ -259,7 +259,7 @@ export function collectFeedNotes(store: Pick<ShortcutStore, "getProjectShortcuts
 // Turns on the schedule of the recipe that produces a feed's report. A detected recipe is
 // stored first (its copy keeps the recipe's catch-up setting); a stored copy keeps every
 // setting it has and only has its schedule switched on. Returns false when there is no such recipe.
-export async function enableFeedSchedule(store: Pick<ShortcutStore, "getProjectShortcuts" | "getGlobalShortcuts" | "enableScheduledRecipe" | "updateShortcutSchedule">, project: ProjectDef, feed: EvidenceFeed): Promise<boolean> {
+export async function enableFeedSchedule(store: Pick<ShortcutStore, "getProjectShortcuts" | "getGlobalShortcuts" | "enableScheduledRecipe" | "updateShortcutSchedule">, project: ProjectDef, feed: EvidenceFeed, refuse?: (s: Shortcut) => boolean): Promise<boolean> {
   const s = feedShortcuts(allShortcuts(store), vscode.Uri.parse(project.path).fsPath, feed)[0];
   if (!s?.schedule) {
     return false;
@@ -269,6 +269,10 @@ export async function enableFeedSchedule(store: Pick<ShortcutStore, "getProjectS
   }
   if (s.isRecipe) {
     return store.enableScheduledRecipe(s);
+  }
+  // The caller's guard for a write by id; it reports its own refusal.
+  if (refuse?.(s)) {
+    return false;
   }
   await store.updateShortcutSchedule(s, { ...s.schedule, enabled: true });
   return true;

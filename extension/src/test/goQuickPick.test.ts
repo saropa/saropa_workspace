@@ -76,6 +76,7 @@ beforeEach(async () => {
       shortcut({ id: "rr", path: "recipe", label: "Hidden recipe", isRecipe: true }),
     ],
     getGlobalShortcuts: () => globals,
+    isSharedId: () => false,
     getRecipeShortcuts: () => [...recipes, shortcut({ id: "c2", path: "", action: { kind: "comment" } as never, isRecipe: true })],
     findShortcut: (id: string) => [...shortcuts, ...globals, ...recipes].find((s) => s.id === id),
   } as unknown as ShortcutStore;

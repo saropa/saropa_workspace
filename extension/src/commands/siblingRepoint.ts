@@ -5,6 +5,7 @@ import { Shortcut, shortcutKind, isAnnotationShortcut } from "../model/shortcut"
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { globalStoredPath } from "../model/shortcutPaths";
 import { isCaseInsensitiveFS, relativeUriPath } from "../utils/pathCompare";
+import { diskState, DiskState, errorText } from "../utils/diskState";
 import { l10n } from "../i18n/l10n";
 
 // After one shortcut is re-pointed, finds other stored shortcuts whose missing files sat
@@ -13,7 +14,7 @@ import { l10n } from "../i18n/l10n";
 
 // The editor cuts a notification off past this many characters. A longer list moves to a
 // dialog, because nothing may be updated that the confirmation did not show.
-const TOAST_LIMIT = 1000;
+export const TOAST_LIMIT = 1000;
 
 /** Where the first shortcut's file was, and where it is now. */
 export interface FileMove {
@@ -39,39 +40,14 @@ function folderKey(uri: vscode.Uri): string {
   return isCaseInsensitiveFS() ? key.toLowerCase() : key;
 }
 
-// What is on disk at a URI. Only the file system's own "not found" means missing: a
-// permission or connection error says nothing about the file, so nothing is re-pointed
-// on the strength of it.
-type DiskState =
-  | { readonly kind: "present"; readonly stat: vscode.FileStat }
-  | { readonly kind: "missing" }
-  | { readonly kind: "unknown"; readonly error: string };
-
-async function diskState(uri: vscode.Uri): Promise<DiskState> {
-  try {
-    return { kind: "present", stat: await vscode.workspace.fs.stat(uri) };
-  } catch (err) {
-    if ((err as { code?: unknown }).code === "FileNotFound") {
-      return { kind: "missing" };
-    }
-    return { kind: "unknown", error: errorText(err) };
-  }
-}
-
-// The readable part of whatever was thrown.
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 // A file (not a folder) is there to be pointed at.
 function isFile(state: DiskState): boolean {
   return state.kind === "present" && (state.stat.type & vscode.FileType.Directory) === 0;
 }
 
 // Stored, file-backed shortcuts other than the one just re-pointed. Auto and recipe
-// shortcuts have no stored path to rewrite. Ids are generated at random and nothing
-// enforces uniqueness, so a hand-copied project file can repeat one; such a shortcut is
-// left out, since the store saves by id and could write the wrong one.
+// shortcuts have no stored path to rewrite. A shortcut whose id is shared is left out,
+// since the store saves by id and could write the wrong one.
 function candidates(store: ShortcutStore, pivotId: string): Shortcut[] {
   const all = [...store.getProjectShortcuts(), ...store.getGlobalShortcuts()];
   return all.filter(
@@ -81,7 +57,7 @@ function candidates(store: ShortcutStore, pivotId: string): Shortcut[] {
       !s.isRecipe &&
       !isAnnotationShortcut(s) &&
       shortcutKind(s) === "file" &&
-      all.filter((other) => other.id === s.id).length === 1
+      !store.isSharedId(s.id)
   );
 }
 
@@ -172,7 +148,8 @@ async function writePath(store: ShortcutStore, write: PathWrite): Promise<string
   const { item } = write;
   await store.settled();
   const current = store.findShortcut(item.id);
-  if (!current || current.path !== write.expected) {
+  // The id can have become shared while the offer waited; saving by id would then be a guess.
+  if (!current || current.path !== write.expected || store.isSharedId(item.id)) {
     return item.name;
   }
   const folder = store.folderOf(current);

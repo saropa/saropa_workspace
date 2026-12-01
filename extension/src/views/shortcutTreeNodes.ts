@@ -3,6 +3,8 @@ import { Shortcut, shortcutKind } from "../model/shortcut";
 import { ShortcutStore } from "../model/shortcutStore";
 import { processRegistry } from "../exec/processRegistry";
 import { runStatusRegistry } from "../exec/runStatus";
+import { ScheduleError, scheduleErrors } from "../exec/scheduleErrors";
+import { scheduleKey } from "../exec/schedulerFire";
 import { shortcutBadges } from "../exec/shortcutBadges";
 import { metricBadges, MetricTarget } from "../exec/metricBadges";
 import { dependencyState } from "../exec/dependencies";
@@ -34,6 +36,32 @@ function owningFolderName(
   return store.folderOf(shortcut)?.name;
 }
 
+// A row's position among the copies of a shared id, or undefined when its id is its own.
+// Auto and recipe shortcuts are never counted as shared (see isSharedId).
+function sharedCopyOf(store: ShortcutStore, shortcut: Shortcut): number | undefined {
+  if (shortcut.isAuto || shortcut.isRecipe || !store.isSharedId(shortcut.id)) {
+    return undefined;
+  }
+  return [...store.getProjectShortcuts(), ...store.getGlobalShortcuts()]
+    .filter((p) => p.id === shortcut.id && !p.isAuto && !p.isRecipe)
+    .indexOf(shortcut);
+}
+
+// The owning folder's URI for an auto or recipe row whose id another row repeats (two
+// same-named folders), so each tree id stays unique without marking the row as shared.
+export function treeIdFolder(store: ShortcutStore, shortcut: Shortcut): string | undefined {
+  if (!shortcut.isAuto && !shortcut.isRecipe) {
+    return undefined;
+  }
+  const repeated = store.getProjectShortcuts().filter((p) => p.id === shortcut.id).length > 1;
+  return repeated ? store.folderOf(shortcut)?.uri.toString() : undefined;
+}
+
+// Looked up only for a scheduled shortcut; no other row can have one.
+function scheduleError(store: ShortcutStore, shortcut: Shortcut): ScheduleError | undefined {
+  return shortcut.schedule ? scheduleErrors.get(scheduleKey(store, shortcut)) : undefined;
+}
+
 /** Builds the tree row for a shortcut, gathering its live state (running, last run, missing file, lock, badges, untapped, owning folder) from the store and registries. */
 export function buildShortcutItem(
   store: ShortcutStore,
@@ -54,6 +82,9 @@ export function buildShortcutItem(
     untapped: !tappedShortcuts.has(shortcut.id),
     shadowsAuto: store.shadowsAuto(shortcut.id),
     owningFolder: owningFolderName(store, shortcut),
+    sharedCopy: sharedCopyOf(store, shortcut),
+    idFolder: treeIdFolder(store, shortcut),
+    scheduleError: scheduleError(store, shortcut),
   });
 }
 
@@ -72,6 +103,8 @@ export function buildRecentItem(
     recentInfo: { at: record.at, source: record.source, kind: record.kind },
     missing: store.isMissing(shortcut.id),
     runCount: runCount(shortcut.id),
+    sharedCopy: sharedCopyOf(store, shortcut),
+    scheduleError: scheduleError(store, shortcut),
   });
 }
 

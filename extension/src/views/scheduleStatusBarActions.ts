@@ -4,6 +4,7 @@ import { ShortcutStore } from "../model/shortcutStore";
 import { peekLastReport } from "../exec/lastReport";
 import { openReport } from "../exec/reportOpen";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 import { formatWhen, SCHEDULE_STATUS_BAR_SETTING } from "./scheduleStatusBar";
 
 // The action menu behind the next-scheduled-run status-bar item. Clicking the item
@@ -56,7 +57,7 @@ function disableScheduleAction(
       // snapshot taken before the picker opened would discard a cron or time the
       // user changed in between.
       const live = store.findShortcut(shortcut.id);
-      if (!live?.schedule) {
+      if (!live?.schedule || refuseSharedId(store, live)) {
         return;
       }
       await store.updateShortcutSchedule(live, { ...live.schedule, enabled: false });

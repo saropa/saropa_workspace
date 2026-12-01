@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 // Direct callers that do not open a file that may be gone: display, path comparison,
-// unattended skip logic, and the shared helper itself.
+// skip logic, and the shared helper itself.
 const ALLOWED: Record<string, number> = {
   "activation/activationHelpers.ts": 2,
   "commands/boardOvernight.ts": 1,
@@ -20,7 +20,6 @@ const ALLOWED: Record<string, number> = {
   "commands/shortcutArgResolution.ts": 2,
   "commands/shortcutTailFollow.ts": 1,
   "commands/siblingRepoint.ts": 1,
-  "exec/scheduler.ts": 1,
   "import/favoritesKdcroBookmarks.ts": 1,
   "model/shortcutStoreBase.ts": 1,
   "model/shortcutStoreRefresh.ts": 1,

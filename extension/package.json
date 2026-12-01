@@ -703,6 +703,12 @@
         "icon": "$(edit)"
       },
       {
+        "command": "saropaWorkspace.repairSharedIds",
+        "title": "%command.repairSharedIds.title%",
+        "category": "%extension.displayName%",
+        "icon": "$(wrench)"
+      },
+      {
         "command": "saropaWorkspace.unpin",
         "title": "%command.unpin.title%",
         "category": "%extension.displayName%",
@@ -1349,7 +1355,7 @@
         },
         {
           "command": "saropaWorkspace.toggleTail",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "1_view@3"
         },
         {
@@ -1366,131 +1372,131 @@
       "saropaWorkspace.configureSubmenu": [
         {
           "command": "saropaWorkspace.runWith",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_run@0"
         },
         {
           "command": "saropaWorkspace.configureRun",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_run@1"
         },
         {
           "command": "saropaWorkspace.configureRunQuick",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_run@2"
         },
         {
           "command": "saropaWorkspace.setPinParams",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_run@3"
         },
         {
           "command": "saropaWorkspace.duplicateWithArgs",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_run@4"
         },
         {
           "command": "saropaWorkspace.runPinLastParams",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Paused)?(SharedId)?$/",
           "group": "1_run@5"
         },
         {
           "command": "saropaWorkspace.configureScheduleQuick",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_schedule@1"
         },
         {
           "command": "saropaWorkspace.configureSchedule",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_schedule@2"
         },
         {
           "command": "saropaWorkspace.configureTriggers",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "3_trigger@1"
         },
         {
           "command": "saropaWorkspace.configureWatchLink",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "3_trigger@2"
         },
         {
           "command": "saropaWorkspace.pausePin",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(SharedId)?$/",
           "group": "4_pause@1"
         },
         {
           "command": "saropaWorkspace.unpausePin",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?Paused$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?Paused(SharedId)?$/",
           "group": "4_pause@1"
         }
       ],
       "saropaWorkspace.appearanceSubmenu": [
         {
           "command": "saropaWorkspace.customizeShortcut",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_look@0"
         },
         {
           "command": "saropaWorkspace.configureAppearance",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_look@1"
         },
         {
           "command": "saropaWorkspace.setMetric",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_look@2"
         },
         {
           "command": "saropaWorkspace.tagPin",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "1_look@3"
         },
         {
           "command": "saropaWorkspace.toggleBranchLink",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_visibility@1"
         },
         {
           "submenu": "saropaWorkspace.expirySubmenu",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_visibility@2"
         },
         {
           "command": "saropaWorkspace.toggleMask",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_visibility@3"
         }
       ],
       "saropaWorkspace.fileSubmenu": [
         {
           "command": "saropaWorkspace.newFileHere",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "1_create@1"
         },
         {
           "command": "saropaWorkspace.duplicateFile",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "1_create@2"
         },
         {
           "command": "saropaWorkspace.renameFileOnDisk",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "2_modify@1"
         },
         {
           "command": "saropaWorkspace.copyFileTo",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "2_modify@2"
         },
         {
           "command": "saropaWorkspace.toggleFileLock",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "2_modify@3"
         },
         {
           "command": "saropaWorkspace.deleteFile",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "3_destroy@1"
         }
       ],
@@ -1502,7 +1508,7 @@
         },
         {
           "command": "saropaWorkspace.promoteRecipe",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem == shortcutRecipe || viewItem == shortcutRecipeScheduled || viewItem == shortcutRecommendScheduled)",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem =~ /^shortcutRecipe(SharedId)?$/ || viewItem =~ /^shortcutRecipeScheduled(SharedId)?$/ || viewItem =~ /^shortcutRecommendScheduled(SharedId)?$/)",
           "group": "1_manage@2"
         },
         {
@@ -1512,7 +1518,7 @@
         },
         {
           "command": "saropaWorkspace.useAsTemplate",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Auto)?(Paused)?(SharedId)?$/",
           "group": "2_create@2"
         },
         {
@@ -1522,12 +1528,12 @@
         },
         {
           "command": "saropaWorkspace.addComment",
-          "when": "view == saropaWorkspace.pins && (viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/ || viewItem =~ /^annotation/)",
+          "when": "view == saropaWorkspace.pins && (viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/ || viewItem =~ /^annotation/)",
           "group": "4_annotate@1"
         },
         {
           "command": "saropaWorkspace.addSeparator",
-          "when": "view == saropaWorkspace.pins && (viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/ || viewItem =~ /^annotation/)",
+          "when": "view == saropaWorkspace.pins && (viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/ || viewItem =~ /^annotation/)",
           "group": "4_annotate@2"
         }
       ],
@@ -1870,6 +1876,11 @@
       ],
       "view/item/context": [
         {
+          "command": "saropaWorkspace.repairSharedIds",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^(shortcut|annotation)\\w*SharedId$/",
+          "group": "0_repair@1"
+        },
+        {
           "command": "saropaWorkspace.releaseBoard.overnight.dismissOffer",
           "when": "view == saropaWorkspace.releaseBoard && viewItem == releaseBoardOvernightOffer",
           "group": "inline"
@@ -1986,27 +1997,27 @@
         },
         {
           "command": "saropaWorkspace.enableScheduledRecipe",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem == shortcutRecommendScheduled",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcutRecommendScheduled(SharedId)?$/",
           "group": "inline@0"
         },
         {
           "command": "saropaWorkspace.promoteRecipe",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem == shortcutRecipe || viewItem == shortcutRecipeScheduled)",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem =~ /^shortcutRecipe(SharedId)?$/ || viewItem =~ /^shortcutRecipeScheduled(SharedId)?$/)",
           "group": "inline@0"
         },
         {
           "command": "saropaWorkspace.runPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut/ && viewItem != shortcutRunning && viewItem != shortcutStopping",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut/ && !(viewItem =~ /^shortcutRunning(SharedId)?$/) && !(viewItem =~ /^shortcutStopping(SharedId)?$/)",
           "group": "inline@1"
         },
         {
           "command": "saropaWorkspace.stopPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem == shortcutRunning",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcutRunning(SharedId)?$/",
           "group": "inline@1"
         },
         {
           "command": "saropaWorkspace.forceKillPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem == shortcutStopping",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcutStopping(SharedId)?$/",
           "group": "inline@1"
         },
         {
@@ -2016,7 +2027,7 @@
         },
         {
           "command": "saropaWorkspace.renamePin",
-          "when": "view == saropaWorkspace.pins && viewItem == annotationComment",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^annotationComment(SharedId)?$/",
           "group": "inline@1"
         },
         {
@@ -2026,7 +2037,7 @@
         },
         {
           "command": "saropaWorkspace.renamePin",
-          "when": "view == saropaWorkspace.pins && viewItem == annotationComment",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^annotationComment(SharedId)?$/",
           "group": "1_annotation@1"
         },
         {
@@ -2036,7 +2047,7 @@
         },
         {
           "command": "saropaWorkspace.enableScheduledRecipe",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem == shortcutRecommendScheduled",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcutRecommendScheduled(SharedId)?$/",
           "group": "1_run@0"
         },
         {
@@ -2046,22 +2057,22 @@
         },
         {
           "command": "saropaWorkspace.runPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut/ && viewItem != shortcutRunning && viewItem != shortcutStopping && !(viewItem =~ /Scheduled$/)",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut/ && !(viewItem =~ /^shortcutRunning(SharedId)?$/) && !(viewItem =~ /^shortcutStopping(SharedId)?$/) && !(viewItem =~ /Scheduled(SharedId)?$/)",
           "group": "1_run@2"
         },
         {
           "command": "saropaWorkspace.runPinNow",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /Scheduled$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /Scheduled(SharedId)?$/",
           "group": "1_run@2"
         },
         {
           "command": "saropaWorkspace.stopPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem == shortcutRunning",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcutRunning(SharedId)?$/",
           "group": "1_run@4"
         },
         {
           "command": "saropaWorkspace.forceKillPin",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem == shortcutRunning || viewItem == shortcutStopping)",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && (viewItem =~ /^shortcutRunning(SharedId)?$/ || viewItem =~ /^shortcutStopping(SharedId)?$/)",
           "group": "1_run@4"
         },
         {
@@ -2071,12 +2082,12 @@
         },
         {
           "submenu": "saropaWorkspace.configureSubmenu",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_menu@2"
         },
         {
           "submenu": "saropaWorkspace.appearanceSubmenu",
-          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?$/",
+          "when": "(view == saropaWorkspace.pins || view == saropaWorkspace.recipes) && viewItem =~ /^shortcut(Scheduled)?(Paused)?(SharedId)?$/",
           "group": "2_menu@3"
         },
         {
@@ -2086,7 +2097,7 @@
         },
         {
           "submenu": "saropaWorkspace.fileSubmenu",
-          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?$/",
+          "when": "view == saropaWorkspace.pins && viewItem =~ /^shortcut(Scheduled|Auto)?(Paused)?(SharedId)?$/",
           "group": "3_scope@2"
         },
         {

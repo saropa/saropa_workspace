@@ -2,12 +2,13 @@ import * as vscode from "vscode";
 import { Shortcut, shortcutKind, isAnnotationShortcut } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { RunResult } from "../exec/runStatus";
+import type { ScheduleError } from "../exec/scheduleErrors";
 import { ShortcutBadge } from "../exec/shortcutBadges";
 import { MetricBadge } from "../exec/metricBadges";
 import { RunSource } from "../exec/telemetry";
 import { resolveShortcutRowIcon } from "./shortcutRowTokens";
 import { buildShortcutRowDescription } from "./shortcutRowDescription";
-import { buildShortcutContextValue } from "./shortcutRowContext";
+import { buildShortcutContextValue, SHARED_ID_SUFFIX } from "./shortcutRowContext";
 import { buildShortcutTooltipLines } from "./shortcutRowTooltip";
 import { l10n } from "../i18n/l10n";
 // Shared top-of-chain state priority (#53), also consumed by computeRowStateBadge
@@ -49,8 +50,9 @@ function buildAccessibilityLabel(params: {
   readonly lockedBy: string | undefined;
   readonly missing: boolean;
   readonly untapped: boolean;
+  readonly sharedId: boolean;
 }): string {
-  const { name, isRunning, isStopping, paused, lockedBy, missing, untapped } = params;
+  const { name, isRunning, isStopping, paused, lockedBy, missing, untapped, sharedId } = params;
   // The top four priorities (stopping > running > locked > paused) are resolved via
   // the shared pickHighestPriorityRowState (#53, #48) — the SAME ordered list
   // computeRowStateBadge in shortcutRowDescription.ts consumes — so the two channels
@@ -70,7 +72,9 @@ function buildAccessibilityLabel(params: {
     : untapped
       ? l10n("a11y.untappedState")
       : undefined);
-  return state ? `${name}, ${state}` : name;
+  // Said alongside any state, not instead of it: it stays true while the row runs.
+  const shared = sharedId ? l10n("pin.sharedId.rowBadge") : undefined;
+  return [name, state, shared].filter((part) => part).join(", ");
 }
 
 /** Named options for constructing a {@link ShortcutTreeItem}. Only `shortcut`
@@ -101,6 +105,12 @@ export interface ShortcutTreeItemOptions {
   readonly shadowsAuto?: boolean;
   /** Owning workspace folder name (multi-root only, project-scoped only). */
   readonly owningFolder?: string;
+  /** Set when the stored id is shared: this row's position among the copies. */
+  readonly sharedCopy?: number;
+  /** Set when an auto or recipe id repeats across folders: this row's folder URI. */
+  readonly idFolder?: string;
+  /** The last scheduled run's error, shown in the hover. */
+  readonly scheduleError?: ScheduleError;
 }
 
 // Tree node for a single shortcut. Selecting it fires the activate dispatcher, which
@@ -138,6 +148,14 @@ export class ShortcutTreeItem extends vscode.TreeItem {
     this.id = this.isRecent
       ? `recent:${shortcut.scope}:${shortcut.id}`
       : `shortcut:${shortcut.scope}:${shortcut.id}`;
+    // VS Code rejects a repeated tree-item id, so each copy of a shared id needs its own.
+    if (!this.isRecent && opts.sharedCopy !== undefined) {
+      this.id += `:copy${opts.sharedCopy}`;
+    }
+    // Same rule for an auto or recipe id repeated by same-named folders.
+    if (!this.isRecent && opts.idFolder !== undefined) {
+      this.id += `:${opts.idFolder}`;
+    }
     // resourceUri drives the file-type icon/decorations; only meaningful for file
     // shortcuts. Non-file shortcuts (url/shell/command/macro) render from their own
     // glyph. A masked shortcut sets none: the file-type icon (and the decoration VS
@@ -147,6 +165,9 @@ export class ShortcutTreeItem extends vscode.TreeItem {
 
     if (isAnnotationShortcut(shortcut)) {
       applyAnnotationLayout(this, shortcut, kind);
+      if (opts.sharedCopy !== undefined) {
+        markSharedAnnotation(this);
+      }
       return;
     }
 
@@ -181,7 +202,9 @@ function applyShortcutRow(
 
   // contextValue gates the menus; see shortcutRowContext.ts for the exact suffix
   // rules each menu clause depends on.
-  item.contextValue = buildShortcutContextValue(shortcut, isRunning, isStopping);
+  const sharedId = opts.sharedCopy !== undefined;
+  item.contextValue =
+    buildShortcutContextValue(shortcut, isRunning, isStopping) + (sharedId ? SHARED_ID_SUFFIX : "");
 
   // BUG-009: without accessibilityInformation a screen reader gets only the raw
   // label, so live state (running/stopping/locked/paused) and the untapped/missing
@@ -197,6 +220,7 @@ function applyShortcutRow(
       lockedBy: opts.lockedBy,
       missing: opts.missing ?? false,
       untapped: opts.untapped ?? false,
+      sharedId,
     }),
   };
 
@@ -229,6 +253,7 @@ function buildRowDescription(
     metricBadge: opts.metricBadge,
     recentInfo: opts.recentInfo,
     owningFolder: opts.owningFolder,
+    sharedId: opts.sharedCopy !== undefined,
   });
 }
 
@@ -260,6 +285,8 @@ function buildRowTooltip(
     customColor: opts.shortcut.color,
     shadowsAuto: opts.shadowsAuto ?? false,
     owningFolder: opts.owningFolder,
+    sharedId: opts.sharedCopy !== undefined,
+    scheduleError: opts.scheduleError,
   }).join("\n");
 }
 
@@ -293,7 +320,16 @@ function buildRowIcon(
     shadowsAuto: opts.shadowsAuto ?? false,
     kind: ctx.kind,
     fileName: ctx.isFile ? basename : undefined,
+    sharedId: opts.sharedCopy !== undefined,
   });
+}
+
+// The same menu value, wording and warning as a normal row, for a comment or separator.
+function markSharedAnnotation(item: vscode.TreeItem): void {
+  item.contextValue += SHARED_ID_SUFFIX;
+  item.description = l10n("pin.sharedId.rowBadge");
+  item.tooltip = l10n("pin.sharedId.rowTooltip");
+  item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("list.warningForeground"));
 }
 
 // Inert annotation row (comment or separator). No command — a click does nothing.

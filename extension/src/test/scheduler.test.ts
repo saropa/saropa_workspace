@@ -25,11 +25,15 @@ import {
   __setWorkspaceFolders,
   __setConfig,
   __resetConfig,
+  __resetWarnings,
+  __warningMessages,
+  workspace,
   type WorkspaceFolder,
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
 import { ShortcutStore } from "../model/shortcutStore";
 import { Scheduler } from "../exec/scheduler";
+import { l10n } from "../i18n/l10n";
 import type { ShortcutSchedule } from "../model/shortcut";
 import type { Uri as VscodeUri } from "vscode";
 
@@ -159,6 +163,8 @@ test("a startup pin needing interactive input is skipped but its schedule still 
   // An interactive token cannot be answered in an unattended pass, so the shortcut is
   // skipped — but fire() still records lastRun so the slot does not tight-loop. The
   // ${prompt:} lives in an arg, which planRun/hasInteractiveTokens inspects.
+  // The file exists, so the skip under test is the interactive one, not the missing one.
+  nodeFs.writeFileSync(`${tmpDir}/interactive.sh`, "echo");
   const before = Date.now();
   const { store, pinId } = await storeWithScheduledShortcut("interactive.sh", {
     enabled: true,
@@ -217,4 +223,93 @@ test("dispose clears an armed schedule timer so a far slot never fires after tea
     undefined,
     "no fire happened after dispose cleared the timer"
   );
+});
+
+test("a second fire during the file check is refused, and a pause meanwhile stops the run", async () => {
+  nodeFs.writeFileSync(`${tmpDir}/slow.sh`, "echo");
+  const { store, pinId } = await storeWithScheduledShortcut("slow.sh", {
+    enabled: true,
+    atTime: "09:00",
+  });
+  const scheduler = new Scheduler(store);
+  const fire = (scheduler as unknown as {
+    fire(id: string): Promise<{ started: boolean; reason?: string }>;
+  }).fire.bind(scheduler);
+  // Hold the existence check open until the test releases it.
+  const fsApi = workspace.fs as unknown as { stat: (uri: unknown) => Promise<unknown> };
+  const real = fsApi.stat;
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let checking = false;
+  fsApi.stat = async (uri: unknown) => {
+    if (String(uri).endsWith("slow.sh")) {
+      checking = true;
+      await held;
+    }
+    return real.call(fsApi, uri);
+  };
+  try {
+    const first = fire(pinId);
+    while (!checking) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const second = await fire(pinId);
+    assert.deepEqual(second, { started: false, reason: l10n("concurrency.reasonRunning"), busy: true });
+    await store.setShortcutPaused(store.findShortcut(pinId)!, true);
+    release();
+    assert.deepEqual(await first, { started: false, reason: l10n("schedule.reason.off") });
+    assert.equal(lastRunOf(store, pinId), undefined);
+  } finally {
+    release();
+    fsApi.stat = real;
+    scheduler.dispose();
+  }
+});
+
+test("a pause during the check of a missing file raises no notification", async () => {
+  nodeFs.writeFileSync(`${tmpDir}/gone.sh`, "echo");
+  const { store, pinId } = await storeWithScheduledShortcut("gone.sh", { enabled: true, atTime: "09:00" });
+  nodeFs.rmSync(`${tmpDir}/gone.sh`);
+  __resetWarnings();
+  const scheduler = new Scheduler(store);
+  const fire = (scheduler as unknown as {
+    fire(id: string): Promise<{ started: boolean; reason?: string }>;
+  }).fire.bind(scheduler);
+  const fsApi = workspace.fs as unknown as { stat: (uri: unknown) => Promise<unknown> };
+  const real = fsApi.stat;
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let checking = false;
+  fsApi.stat = async (uri: unknown) => {
+    if (String(uri).endsWith("gone.sh")) {
+      checking = true;
+      await held;
+    }
+    return real.call(fsApi, uri);
+  };
+  try {
+    const first = fire(pinId);
+    while (!checking) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await store.setShortcutPaused(store.findShortcut(pinId)!, true);
+    release();
+    assert.deepEqual(await first, { started: false, reason: l10n("schedule.reason.off") });
+    assert.deepEqual([...__warningMessages()], []);
+  } finally {
+    release();
+    fsApi.stat = real;
+    scheduler.dispose();
+  }
+});
+
+test("a run time recorded while a refresh is running is not lost", async () => {
+  const { store, pinId } = await storeWithScheduledShortcut("busy.sh", { enabled: true, atTime: "09:00" });
+  // A copy has no owning folder of its own, so it depends on the map the refresh empties.
+  const copy = { ...store.findShortcut(pinId)! };
+  const refreshing = store.refresh();
+  await Promise.resolve();
+  await store.updateShortcutScheduleLastRun(copy, 4321);
+  await refreshing;
+  assert.equal(lastRunOf(store, pinId), 4321);
 });

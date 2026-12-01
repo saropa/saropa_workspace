@@ -7,6 +7,7 @@ import { NoteStore } from "../model/noteStore";
 import { runShortcutCommand } from "../commands/shortcutExecution";
 import { openShortcut } from "../commands/shortcutOpen";
 import { l10n } from "../i18n/l10n";
+import { refuseSharedId } from "../commands/sharedIdRepair";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { handleOpenFolder } from "./launcherConfigFolder";
 import { ProjectFilesTreeProvider } from "./projectFilesProvider";
@@ -197,7 +198,8 @@ async function handleOpenNote(notePath: string, ctx: LauncherMessageContext): Pr
 async function handleCopyPath(id: string, ctx: LauncherMessageContext): Promise<void> {
   const shortcut = ctx.store.findShortcut(id);
   if (shortcut) {
-    if (shortcutKind(shortcut) !== "file") {
+    // A card carries only the id, which cannot say which copy of a shared one it shows.
+    if (shortcutKind(shortcut) !== "file" || refuseSharedId(ctx.store, shortcut)) {
       return;
     }
     const full = ctx.store.resolveUri(shortcut)?.fsPath ?? shortcut.path;
@@ -283,7 +285,8 @@ async function handleShortcutAction(
   ctx: LauncherMessageContext
 ): Promise<void> {
   const shortcut = ctx.store.findShortcut(id);
-  if (!shortcut) {
+  // A card carries only the id, so a shared one is refused rather than guessed.
+  if (!shortcut || refuseSharedId(ctx.store, shortcut)) {
     return;
   }
   if (type === "open") {
@@ -323,6 +326,10 @@ async function applyGroupDrop(
     groupId: parsed.groupId,
     beforeShortcutId,
   };
+  // A move goes by id and would drag every copy along.
+  if (refuseSharedId(ctx.store, shortcut)) {
+    return;
+  }
   await ctx.store.moveShortcuts([shortcut], target);
 }
 
