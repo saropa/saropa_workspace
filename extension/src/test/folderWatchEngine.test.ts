@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import {
   __fileWatchers, __fireHostEvent, __resetHosts, __infoMessages, __resetInfo, __setInfoAnswer, __openedDocuments,
-  __resetOpenedDocuments, __setWorkspaceFolders, Uri,
+  __resetOpenedDocuments, __setWorkspaceFolders, __setTabGroups, __setVisibleEditors, Uri,
 } from "./_stub/vscode";
+import { TabInputText } from "./_stub/vscodeTypes";
 import { fakeContext } from "./_stub/context";
 import { FolderWatchEngine } from "../exec/folderWatchEngine";
 import { FolderWatchStore, type FolderWatch } from "../model/folderWatch";
@@ -181,6 +182,65 @@ test("a burst of file events is rescanned once after the debounce and announced 
   await settle(() => __infoMessages().length === 1);
   assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFiles", { count: 2, label: "watched", files: "new1.md, new2.md" })]);
   assert.deepEqual(unseen(watch.id).sort(), ["new1.md", "new2.md"]);
+});
+
+/** A tab on a file of the watched folder, in its own editor group. */
+const tabOn = (name: string, viewColumn = 1) => ({ viewColumn, tabs: [{ input: new TabInputText(Uri.file(`${fx.dir}/watched/${name}`)) }] });
+
+/** Starts the engine on an empty watched folder and waits for its live watcher and baseline. */
+async function startLive(): Promise<FolderWatch> {
+  const watch = await store.add(folderWatch());
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __fileWatchers().length === 1 && store.getBaseline(watch.id) !== undefined);
+  return watch;
+}
+
+test("a new file opened before the debounce fires is not announced, then or on a later scan", async () => {
+  const watch = await startLive();
+  fx.write("watched/new.md", "1");
+  __fileWatchers()[0].created.fire(1);
+  // No tab existed when the watcher fired; it appears while the debounce is pending.
+  __setTabGroups([tabOn("new.md")]);
+  mock.timers.tick(500);
+  await settle(() => unseen(watch.id).length === 1);
+  await idle();
+  assert.deepEqual(__infoMessages(), []);
+  // Closing the tab and rescanning must not bring the announcement back.
+  __setTabGroups([]);
+  fx.write("watched/other.md", "2");
+  __fileWatchers()[0].created.fire(1);
+  mock.timers.tick(500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFiles", { count: 1, label: "watched", files: "other.md" })]);
+});
+
+test("open files in any tab group or editor are left out of the count and names, and Dismiss clears only the named ones", async () => {
+  const watch = await store.add(folderWatch());
+  await store.setBaseline(watch.id, {});
+  for (const name of ["a.md", "b.md", "c.md", "d.md"]) {
+    fx.write(`watched/${name}`, "1");
+  }
+  __setTabGroups([tabOn("a.md"), tabOn("c.md", 2)]);
+  __setVisibleEditors([{ document: { uri: Uri.file(`${fx.dir}/watched/d.md`) } } as never]);
+  __setInfoAnswer((_m, buttons) => buttons.find((b) => b === l10n("folderWatch.dismiss")));
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1 && unseen(watch.id).length === 3);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "b.md" })]);
+  assert.deepEqual(unseen(watch.id).sort(), ["a.md", "c.md", "d.md"]);
+});
+
+test("a watched file that is already open shows no message", async () => {
+  fx.write("watched/notes.txt", "1");
+  const watch = await store.add(folderWatch({ target: `${fx.dir}/watched/notes.txt`, isFile: true, mode: "changed" }));
+  await store.setBaseline(watch.id, {});
+  __setTabGroups([tabOn("notes.txt")]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => unseen(watch.id).length === 1);
+  await idle();
+  assert.deepEqual(__infoMessages(), []);
 });
 
 test("changed mode also reports a file whose time moved forward, in a mixed message", async () => {

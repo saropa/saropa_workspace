@@ -793,6 +793,11 @@ of thumb: a notification with an action button stays; a pure acknowledgment goes
 The folder-watch confirmations use the auto-dismiss helper; the engine's "files
 changed — Open" alert keeps the persistent action form.
 
+An alert offering to **Open** a file is not raised for a file the window already
+has open (any editor tab group, or a visible editor), checked immediately before
+the toast shows. Leave open files out of the count and names; raise nothing when
+none remain.
+
 ### 4.1b One-time engagement prompts
 
 A prompt that is not the answer to a user action (the rating prompt) follows these rules:

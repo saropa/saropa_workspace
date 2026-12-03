@@ -15,7 +15,7 @@ import {
 } from "../model/folderWatch";
 
 import { scanFolderTarget, scanRepoTarget, repoPollIntervalMs } from "./folderWatchScan";
-import { toastFolderDelta, toastRepoItems } from "./folderWatchToast";
+import { toastFolderDelta, toastRepoItems, withoutOpenFiles } from "./folderWatchToast";
 import { l10n } from "../i18n/l10n";
 import { GitHubRequestError, repoIssuesUrl } from "../github/githubClient";
 import { GitHubWatchItem, RepoScanError } from "../github/githubTypes";
@@ -423,11 +423,18 @@ export class FolderWatchEngine implements vscode.Disposable {
       await toastRepoItems(delta, this.repoItemsCache.get(watch.id) ?? [], this.nameOf(watch));
       return;
     }
-    const outcome = await toastFolderDelta(watch, delta, isStartup, this.nameOf(watch));
+    // Filtered here, after the debounce and the scan, with no await before the toast
+    // opens: a file opened right after it was created is then seen as open. The new
+    // baseline is already saved, so a suppressed file is not announced again later.
+    const named = withoutOpenFiles(watch, delta);
+    if (isEmptyDelta(named)) {
+      return;
+    }
+    const outcome = await toastFolderDelta(watch, named, isStartup, this.nameOf(watch));
     if (outcome === "dismiss") {
       // Mark only the files this toast named as seen (not clearUnseen for the whole
       // watch), so files detected by a later scan while the toast was open stay counted.
-      await this.store.markSeenMany(watch.id, [...delta.added, ...delta.changed]);
+      await this.store.markSeenMany(watch.id, [...named.added, ...named.changed]);
     } else if (outcome === "mute") {
       const until = Date.now() + WATCH_MUTE_MS;
       await this.store.update(watch.id, { mutedUntil: until });

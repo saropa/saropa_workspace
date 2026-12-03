@@ -47,6 +47,16 @@ cspell:disable
 
 ---
 
+## [2.15.1]
+
+Folder watch alerts no longer pop up for files you already have open. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-1)
+
+### Fixed
+
+- A folder or file watch no longer shows its new or changed alert for a file that is already open in an editor tab or a visible editor, including one opened just after it was created. With several files, the open ones are left out of the count and names, and no alert appears if all are open. The watch's unseen count still includes them.
+
+---
+
 ## [2.15.0]
 Moved a file? Your shortcut can now go find it, shortcuts that share an id get spotted and repaired, and scheduled runs are a lot safer. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-0)
 
