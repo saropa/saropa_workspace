@@ -3160,6 +3160,11 @@
             "maximum": 60,
             "description": "%config.github.pollIntervalMinutes.description%"
           },
+          "saropaWorkspace.folderWatch.markSeenOnOpen": {
+            "type": "boolean",
+            "default": true,
+            "description": "%config.folderWatch.markSeenOnOpen.description%"
+          },
           "saropaWorkspace.processMonitor.heartbeat.enabled": {
             "type": "boolean",
             "default": false,

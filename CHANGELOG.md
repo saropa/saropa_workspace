@@ -49,11 +49,17 @@ cspell:disable
 
 ## [2.15.1]
 
-Folder watch alerts no longer pop up for files you already have open. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-1)
+Folder watches now leave alone what you can already see: no alert for a new file you have open or a changed file on screen, and the unseen count clears itself. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-1)
+
+### Added
+
+- A watched file is marked seen in every folder or file watch that lists it, and the unseen counts update: a new file as soon as it is open in an editor tab or visible editor, a changed file once it is on screen (the active tab of an editor group, or a visible editor, in the focused window and without unsaved edits). A background or restored tab never clears a pending change, and neither does a file that is deleted and written again while its change is still unseen.
+- New setting `saropaWorkspace.folderWatch.markSeenOnOpen` (on by default, also a toggle under **Watches** in Saropa Settings) turns the automatic marking as seen off. Alerts are still left out for files you already have; those files then stay in the unseen count.
+- The output channel records each watched file that is removed from an unseen count, or left out of an alert, because it is open, naming the file and the watch.
 
 ### Fixed
 
-- A folder or file watch no longer shows its new or changed alert for a file that is already open in an editor tab or a visible editor, including one opened just after it was created. With several files, the open ones are left out of the count and names, and no alert appears if all are open. The watch's unseen count still includes them.
+- A folder or file watch no longer shows its alert for a new file that is already open in an editor tab or a visible editor, including one opened just after it was created, or for a changed file that is on screen. A changed file in a background tab, in an unfocused window, or shown with unsaved edits still alerts and counts. With several files, those are left out of the count and names, and no alert appears if none remain.
 
 ---
 

@@ -15,7 +15,8 @@ import {
 } from "../model/folderWatch";
 
 import { scanFolderTarget, scanRepoTarget, repoPollIntervalMs } from "./folderWatchScan";
-import { toastFolderDelta, toastRepoItems, withoutOpenFiles } from "./folderWatchToast";
+import { toastFolderDelta, toastRepoItems } from "./folderWatchToast";
+import { deltaUri, seenInWindow, windowFiles, withoutSeenFiles, WindowFiles } from "./folderWatchOpen";
 import { l10n } from "../i18n/l10n";
 import { GitHubRequestError, repoIssuesUrl } from "../github/githubClient";
 import { GitHubWatchItem, RepoScanError } from "../github/githubTypes";
@@ -41,6 +42,15 @@ const STARTUP_SCAN_DELAY_MS = 1500;
 // times in quick succession; 500 ms absorbs the burst while still feeling prompt.
 const DEBOUNCE_MS = 500;
 
+// Whether files seen in the editor leave the unseen count by themselves.
+const MARK_SEEN_SETTING = "folderWatch.markSeenOnOpen";
+
+// The only read of that setting, taken fresh each time so a change applies at once.
+// It governs the unseen count alone: alerts are left out for files already had either way.
+function marksSeenOnOpen(): boolean {
+  return vscode.workspace.getConfiguration("saropaWorkspace").get<boolean>(MARK_SEEN_SETTING, true);
+}
+
 interface ArmedWatch {
   watcher: vscode.FileSystemWatcher;
   debounce?: NodeJS.Timeout;
@@ -55,6 +65,8 @@ export class FolderWatchEngine implements vscode.Disposable {
   private readonly armed = new Map<string, ArmedWatch>();
   private readonly storeSub: vscode.Disposable;
   private readonly folderSub: vscode.Disposable;
+  // Tab, visible-editor, window-focus and setting listeners that mark watched files as seen.
+  private readonly openSubs: vscode.Disposable[];
   private startupTimer?: NodeJS.Timeout;
   private repoPollTimer?: NodeJS.Timeout;
   private disposed = false;
@@ -96,7 +108,84 @@ export class FolderWatchEngine implements vscode.Disposable {
         void this.scanAllEnabled();
       }
     });
+    // Opening or viewing a watched file takes it out of the unseen count. Activating or
+    // saving a tab raises a tab change; editors count as well as tabs; and a changed
+    // file on screen is only seen once the window gets the focus.
+    const onOpened = (): void => void this.clearOpenedUnseen();
+    this.openSubs = [
+      vscode.window.tabGroups.onDidChangeTabs(onOpened),
+      vscode.window.onDidChangeVisibleTextEditors(onOpened),
+      vscode.window.onDidChangeWindowState(onOpened),
+      // Turning the setting back on applies to what is on screen now, without waiting
+      // for the next tab or focus event.
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(`saropaWorkspace.${MARK_SEEN_SETTING}`)) {
+          onOpened();
+        }
+      }),
+    ];
     this.scheduleRepoPoll();
+  }
+
+  // Mark every unseen file this window has seen: a new file once it is open, a changed
+  // one only once it is visible (see seenInWindow), so a background or restored tab
+  // never clears a pending change. Covers all the given watches, including disabled or
+  // out-of-scope ones. Reads no files. Repo watches are skipped: their unseen entries
+  // are issue/PR keys, not paths. Never rejects: nothing awaits an event handler, and a
+  // scan must still raise its alert when this bookkeeping fails.
+  private async clearOpenedUnseen(watches = this.store.list()): Promise<void> {
+    // Gathered only if something is unseen (tab events are frequent) and dropped
+    // across every await, since the tabs can change while a write is pending.
+    let files: WindowFiles | undefined;
+    for (const watch of watches) {
+      // Checked per watch, so turning the setting off also stops a pass in progress.
+      if (!marksSeenOnOpen()) {
+        return;
+      }
+      let cleared: string[] = [];
+      // Per watch, so one failed write does not leave the other watches uncleared.
+      try {
+        const unseen = watchKind(watch) === "repo" ? [] : this.store.getUnseen(watch.id);
+        if (unseen.length === 0) {
+          continue;
+        }
+        files ??= windowFiles();
+        const isNew = new Set(this.store.getUnseenNew(watch.id));
+        const seen = seenInWindow(
+          watch,
+          { added: unseen.filter((e) => isNew.has(e)), changed: unseen.filter((e) => !isNew.has(e)) },
+          files
+        );
+        cleared = [...seen.added, ...seen.changed];
+        if (cleared.length === 0) {
+          continue;
+        }
+        files = undefined;
+        await this.store.markSeenMany(watch.id, cleared);
+        // Logged after the write, so a line never claims a clear that failed.
+        this.logFiles("folderWatch.openCleared", watch, cleared);
+      } catch (err) {
+        // Names the files: a failed save can leave them already gone from the count
+        // in memory, where no later line would mention them.
+        this.output.appendLine(
+          l10n("folderWatch.markSeenError", {
+            label: this.nameOf(watch),
+            files: cleared.map((e) => deltaUri(watch, e).fsPath).join(", "),
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      }
+    }
+  }
+
+  // One output-channel line per file, naming it and the watch: these happen without
+  // any other sign, so the log is where a missing alert or count can be explained.
+  private logFiles(key: string, watch: FolderWatch, entries: string[]): void {
+    for (const entry of entries) {
+      this.output.appendLine(
+        l10n(key, { file: deltaUri(watch, entry).fsPath, label: this.nameOf(watch) })
+      );
+    }
   }
 
   // The items fetched for a repo watch on its most recent scan (this session only),
@@ -186,6 +275,9 @@ export class FolderWatchEngine implements vscode.Disposable {
     }
     this.startupTimer = setTimeout(() => {
       this.startupTimer = undefined;
+      // Tabs restored with the window raise no open event, so files left unseen by an
+      // earlier session are checked once here, deferred along with the scan.
+      void this.clearOpenedUnseen();
       void this.scanAllEnabled();
     }, STARTUP_SCAN_DELAY_MS);
   }
@@ -385,7 +477,9 @@ export class FolderWatchEngine implements vscode.Disposable {
       // the activity-bar total until the user opens the watch — then toast the live
       // alert. The badge persists after the toast is dismissed; the toast is the
       // momentary nudge, the counter is the standing "you have N new files" cue.
-      await this.store.addUnseen(watch.id, [...delta.added, ...delta.changed]);
+      await this.store.addUnseen(watch.id, [...delta.added, ...delta.changed], delta.added);
+      // A file already open or visible raises no further event, so it is cleared right away.
+      await this.clearOpenedUnseen([watch]);
       // A muted watch still detects and counts (above); only the interruption is
       // skipped until the mute expires. Read from the store, not the `watch` captured
       // before the scan, so a mute set while the scan ran is honored.
@@ -426,7 +520,20 @@ export class FolderWatchEngine implements vscode.Disposable {
     // Filtered here, after the debounce and the scan, with no await before the toast
     // opens: a file opened right after it was created is then seen as open. The new
     // baseline is already saved, so a suppressed file is not announced again later.
-    const named = withoutOpenFiles(watch, delta);
+    // A file opened from this point on is cleared from the count by the listeners.
+    const unseen = this.store.getUnseen(watch.id);
+    const isNew = new Set(this.store.getUnseenNew(watch.id));
+    const named = withoutSeenFiles(watch, delta, new Set(unseen.filter((f) => !isNew.has(f))));
+    // A file left out of the alert but still counted (marking as seen is off, the clear
+    // failed, or its event has not run yet) has no "cleared" line, so the suppression
+    // is logged itself.
+    const shown = new Set([...named.added, ...named.changed]);
+    const counted = new Set(unseen);
+    this.logFiles(
+      "folderWatch.openSuppressed",
+      watch,
+      [...delta.added, ...delta.changed].filter((f) => !shown.has(f) && counted.has(f))
+    );
     if (isEmptyDelta(named)) {
       return;
     }
@@ -473,6 +580,9 @@ export class FolderWatchEngine implements vscode.Disposable {
     }
     this.storeSub.dispose();
     this.folderSub.dispose();
+    for (const sub of this.openSubs) {
+      sub.dispose();
+    }
     this._onDidScanRepo.dispose();
     for (const [id, armed] of [...this.armed]) {
       this.disarm(id, armed);

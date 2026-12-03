@@ -7,6 +7,8 @@ export * from "./folderWatchModel";
 const WATCHES_KEY = "saropaWorkspace.folderWatches";
 const BASELINES_KEY = "saropaWorkspace.folderWatchBaselines";
 const UNSEEN_KEY = "saropaWorkspace.folderWatchUnseen";
+// The subset of the unseen entries that are new files with no later change.
+const UNSEEN_NEW_KEY = "saropaWorkspace.folderWatchUnseenNew";
 
 // Persisted store for the watch list and the cached baselines. Both live in
 // globalState: a watch on an absolute path is window-independent, and the baseline
@@ -132,14 +134,33 @@ export class FolderWatchStore {
   // The set of new/changed files detected for a watch that the user has not yet
   // looked at. Stored as deduped folder-relative paths (not just a count) so the
   // tree row can list them and opening the watch can act on them, and so a file
-  // detected twice is not double-counted. Cleared when the user opens the watch.
+  // detected twice is not double-counted. Cleared when the user opens the watch, and
+  // file by file as watched files are opened or viewed in the editor (see FolderWatchEngine).
 
-  private allUnseen(): Record<string, string[]> {
-    const data = this.context.globalState.get<Record<string, string[]>>(
-      UNSEEN_KEY,
-      {}
-    );
+  private allUnseen(key: string = UNSEEN_KEY): Record<string, string[]> {
+    const data = this.context.globalState.get<Record<string, string[]>>(key, {});
     return data && typeof data === "object" ? data : {};
+  }
+
+  // The unseen paths that are still just new files. Anything else unseen, including
+  // an entry stored without this record, is treated as a change: the stricter case,
+  // so an entry of unknown kind is never cleared without having been on screen.
+  getUnseenNew(id: string): string[] {
+    const list = this.allUnseen(UNSEEN_NEW_KEY)[id];
+    return Array.isArray(list) ? list : [];
+  }
+
+  // Replace one watch's list under a key, dropping the watch's entry when empty.
+  // The memory copy of globalState is updated before the returned promise settles,
+  // so two calls issued together cannot be seen half applied.
+  private writeList(key: string, id: string, list: string[]): Thenable<void> {
+    const next = { ...this.allUnseen(key) };
+    if (list.length === 0) {
+      delete next[id];
+    } else {
+      next[id] = list;
+    }
+    return this.context.globalState.update(key, next);
   }
 
   // The unseen paths recorded for a watch (empty when none / never detected).
@@ -176,23 +197,34 @@ export class FolderWatchStore {
     }, 0);
   }
 
-  // Record newly detected files for a watch, merging and de-duplicating against
-  // what is already unseen so a file that keeps changing is counted once until the
-  // watch is opened. A no-op (no event) when every path is already recorded.
-  async addUnseen(id: string, paths: string[]): Promise<void> {
+  // Record detected files for a watch, merging and de-duplicating against what is
+  // already unseen so a file that keeps changing is counted once until it is seen.
+  // `added` names those of `paths` that are new files; a later change to one drops
+  // that mark. A path already unseen without the mark never gains it: a file deleted
+  // and written again (a regenerate, a checkout) must not downgrade a pending change.
+  // The count event fires only when the unseen set itself grows.
+  async addUnseen(id: string, paths: string[], added: string[] = []): Promise<void> {
     if (paths.length === 0) {
       return;
     }
-    const all = this.allUnseen();
-    const merged = new Set([...(all[id] ?? []), ...paths]);
-    if (merged.size === (all[id]?.length ?? 0)) {
-      return;
+    const before = this.getUnseen(id);
+    const merged = new Set([...before, ...paths]);
+    const wasNew = this.getUnseenNew(id);
+    const touched = new Set(paths);
+    const fresh = added.filter((p) => !before.includes(p) || wasNew.includes(p));
+    const isNew = [...new Set([...wasNew.filter((p) => !touched.has(p)), ...fresh])].sort();
+    const grew = merged.size !== before.length;
+    const writes: Thenable<void>[] = [];
+    if (isNew.join("\n") !== wasNew.join("\n")) {
+      writes.push(this.writeList(UNSEEN_NEW_KEY, id, isNew));
     }
-    await this.context.globalState.update(UNSEEN_KEY, {
-      ...all,
-      [id]: [...merged].sort(),
-    });
-    this._onDidChangeCounts.fire();
+    if (grew) {
+      writes.push(this.writeList(UNSEEN_KEY, id, [...merged].sort()));
+    }
+    await Promise.all(writes);
+    if (grew) {
+      this._onDidChangeCounts.fire();
+    }
   }
 
   // Mark ONE unseen path as seen, leaving the rest of the watch's tally intact. The
@@ -204,27 +236,23 @@ export class FolderWatchStore {
     await this.markSeenMany(id, [path]);
   }
 
-  // Mark several unseen paths as seen in ONE store write and ONE badge repaint, so
+  // Mark several unseen paths as seen in ONE tally write and ONE badge repaint, so
   // dismissing a toast that named a large burst does not issue a globalState write
   // per file. Paths not recorded are ignored; a no-op when none match.
   async markSeenMany(id: string, paths: string[]): Promise<void> {
-    const all = this.allUnseen();
-    const list = all[id];
-    if (!Array.isArray(list)) {
-      return;
-    }
+    const list = this.getUnseen(id);
     const drop = new Set(paths);
     const remaining = list.filter((p) => !drop.has(p));
     if (remaining.length === list.length) {
       return;
     }
-    const next = { ...all };
-    if (remaining.length === 0) {
-      delete next[id];
-    } else {
-      next[id] = remaining;
+    const wasNew = this.getUnseenNew(id);
+    const isNew = wasNew.filter((p) => !drop.has(p));
+    const writes = [this.writeList(UNSEEN_KEY, id, remaining)];
+    if (isNew.length !== wasNew.length) {
+      writes.push(this.writeList(UNSEEN_NEW_KEY, id, isNew));
     }
-    await this.context.globalState.update(UNSEEN_KEY, next);
+    await Promise.all(writes);
     this._onDidChangeCounts.fire();
   }
 
@@ -235,9 +263,7 @@ export class FolderWatchStore {
     if (!(id in all)) {
       return;
     }
-    const next = { ...all };
-    delete next[id];
-    await this.context.globalState.update(UNSEEN_KEY, next);
+    await Promise.all([this.writeList(UNSEEN_KEY, id, []), this.writeList(UNSEEN_NEW_KEY, id, [])]);
     this._onDidChangeCounts.fire();
   }
 }

@@ -793,10 +793,23 @@ of thumb: a notification with an action button stays; a pure acknowledgment goes
 The folder-watch confirmations use the auto-dismiss helper; the engine's "files
 changed — Open" alert keeps the persistent action form.
 
-An alert offering to **Open** a file is not raised for a file the window already
-has open (any editor tab group, or a visible editor), checked immediately before
-the toast shows. Leave open files out of the count and names; raise nothing when
-none remain.
+An alert offering to **Open** a file is not raised for a file the user already
+has, checked immediately before the toast shows. Leave such files out of the
+count and names; raise nothing when none remain.
+
+- A **new** file is had once it is **open**: a tab in any editor group, or a
+  visible editor.
+- A **changed** file is had only once it is **visible**: the active tab of an
+  editor group, or a visible editor, in a focused window and without unsaved
+  edits. A background or restored tab says nothing about whether the new content
+  was read. A change still unseen stays a change even if the file is deleted and
+  written again.
+
+A file had by that rule is seen: it never stays in a watch's unseen count,
+unless the user turned that off (`folderWatch.markSeenOnOpen`). The setting
+governs the count only; the alert leaves such files out either way. A silent
+change of this kind (cleared or suppressed) writes an output-channel line naming
+the file and the watch.
 
 ### 4.1b One-time engagement prompts
 

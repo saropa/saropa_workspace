@@ -5,9 +5,10 @@
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
+import * as nodePath from "node:path";
 import {
   __fileWatchers, __fireHostEvent, __resetHosts, __infoMessages, __resetInfo, __setInfoAnswer, __openedDocuments,
-  __resetOpenedDocuments, __setWorkspaceFolders, __setTabGroups, __setVisibleEditors, Uri,
+  __resetOpenedDocuments, __setWorkspaceFolders, __setTabGroups, __setVisibleEditors, __fireWindowState, __setConfig, __resetConfig, Uri,
 } from "./_stub/vscode";
 import { TabInputText } from "./_stub/vscodeTypes";
 import { fakeContext } from "./_stub/context";
@@ -48,6 +49,8 @@ afterEach(() => {
   __resetHosts();
   __resetInfo();
   __resetOpenedDocuments();
+  __fireWindowState(true);
+  __resetConfig();
 });
 
 test("the first scan of a watch records its files as the baseline without announcing them", async () => {
@@ -184,8 +187,28 @@ test("a burst of file events is rescanned once after the debounce and announced 
   assert.deepEqual(unseen(watch.id).sort(), ["new1.md", "new2.md"]);
 });
 
-/** A tab on a file of the watched folder, in its own editor group. */
-const tabOn = (name: string, viewColumn = 1) => ({ viewColumn, tabs: [{ input: new TabInputText(Uri.file(`${fx.dir}/watched/${name}`)) }] });
+/** The text tab of a file in the watched folder. */
+const textTab = (name: string) => ({ input: new TabInputText(Uri.file(`${fx.dir}/watched/${name}`)) });
+/** An editor group showing a file of the watched folder. */
+const tabOn = (name: string, viewColumn = 1) => {
+  const tab = textTab(name);
+  return { viewColumn, tabs: [tab], activeTab: tab };
+};
+/** An editor group holding files only in background tabs, behind an unrelated active one. */
+const behind = (...names: string[]) => {
+  const front = textTab("front.txt");
+  return { viewColumn: 1, tabs: [front, ...names.map(textTab)], activeTab: front };
+};
+/** The output line for a watched file cleared from the unseen count because it is open. */
+const clearedLine = (name: string, label = "watched"): string =>
+  l10n("folderWatch.openCleared", { file: Uri.file(nodePath.join(`${fx.dir}/watched`, name)).fsPath, label });
+
+/** Counts the unseen-count repaint signals from this point on. */
+function countChanges(): () => number {
+  let fired = 0;
+  store.onDidChangeCounts(() => void fired++);
+  return () => fired;
+}
 
 /** Starts the engine on an empty watched folder and waits for its live watcher and baseline. */
 async function startLive(): Promise<FolderWatch> {
@@ -198,13 +221,16 @@ async function startLive(): Promise<FolderWatch> {
 
 test("a new file opened before the debounce fires is not announced, then or on a later scan", async () => {
   const watch = await startLive();
+  const counts = countChanges();
   fx.write("watched/new.md", "1");
   __fileWatchers()[0].created.fire(1);
   // No tab existed when the watcher fired; it appears while the debounce is pending.
   __setTabGroups([tabOn("new.md")]);
   mock.timers.tick(500);
-  await settle(() => unseen(watch.id).length === 1);
+  // Two count changes: recorded as unseen, then cleared because it is open.
+  await settle(() => counts() === 2);
   await idle();
+  assert.deepEqual(unseen(watch.id), []);
   assert.deepEqual(__infoMessages(), []);
   // Closing the tab and rescanning must not bring the announcement back.
   __setTabGroups([]);
@@ -215,7 +241,7 @@ test("a new file opened before the debounce fires is not announced, then or on a
   assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFiles", { count: 1, label: "watched", files: "other.md" })]);
 });
 
-test("open files in any tab group or editor are left out of the count and names, and Dismiss clears only the named ones", async () => {
+test("open files in any tab group or editor are left out of the message and the unseen count", async () => {
   const watch = await store.add(folderWatch());
   await store.setBaseline(watch.id, {});
   for (const name of ["a.md", "b.md", "c.md", "d.md"]) {
@@ -224,11 +250,268 @@ test("open files in any tab group or editor are left out of the count and names,
   __setTabGroups([tabOn("a.md"), tabOn("c.md", 2)]);
   __setVisibleEditors([{ document: { uri: Uri.file(`${fx.dir}/watched/d.md`) } } as never]);
   __setInfoAnswer((_m, buttons) => buttons.find((b) => b === l10n("folderWatch.dismiss")));
+  // Left unseen by an earlier alert: Dismiss covers only the files its own message named.
+  await store.addUnseen(watch.id, ["older.md"]);
+  const counts = countChanges();
   start().runStartupScan();
   mock.timers.tick(1500);
-  await settle(() => __infoMessages().length === 1 && unseen(watch.id).length === 3);
+  // Recorded, then the open ones cleared, then Dismiss clears the one named.
+  await settle(() => counts() === 3);
   assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "b.md" })]);
-  assert.deepEqual(unseen(watch.id).sort(), ["a.md", "c.md", "d.md"]);
+  assert.deepEqual(unseen(watch.id), ["older.md"]);
+});
+
+test("every file of a three-way merge editor tab counts as open", async () => {
+  const watch = await store.add(folderWatch());
+  await store.setBaseline(watch.id, {});
+  const names = ["base.md", "one.md", "two.md", "result.md", "shut.md"];
+  for (const name of names) {
+    fx.write(`watched/${name}`, "1");
+  }
+  // The merge input class is not in the typed API; only its shape is read.
+  const [base, input1, input2, result] = names.map((name) => Uri.file(`${fx.dir}/watched/${name}`));
+  __setTabGroups([{ viewColumn: 1, tabs: [{ input: { base, input1, input2, result } }] }]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "shut.md" })]);
+});
+
+test("a failure to mark open files as seen is logged and the other files are still announced", async () => {
+  const watch = await store.add(folderWatch());
+  await store.setBaseline(watch.id, {});
+  fx.write("watched/open.md", "1");
+  fx.write("watched/shut.md", "2");
+  __setTabGroups([tabOn("open.md")]);
+  store.markSeenMany = (): Promise<void> => Promise.reject(new Error("disk full"));
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "shut.md" })]);
+  const failed = Uri.file(nodePath.join(`${fx.dir}/watched`, "open.md")).fsPath;
+  assert.equal(log.includes(l10n("folderWatch.markSeenError", { label: "watched", files: failed, error: "disk full" })), true);
+  // Left out of the alert but not cleared: logged as suppressed, never as cleared.
+  const file = Uri.file(nodePath.join(`${fx.dir}/watched`, "open.md")).fsPath;
+  assert.equal(log.includes(l10n("folderWatch.openSuppressed", { file, label: "watched" })), true);
+  assert.equal(log.includes(clearedLine("open.md")), false);
+});
+
+test("a file on either side of a diff tab counts as open", async () => {
+  const watch = await store.add(folderWatch());
+  await store.setBaseline(watch.id, {});
+  for (const name of ["left.md", "right.md", "shut.md"]) {
+    fx.write(`watched/${name}`, "1");
+  }
+  // Only the tab input's shape matters, so a plain object stands in for a text or notebook diff.
+  // The left side is covered separately from the right: reading just `modified` would miss it.
+  const diff = { original: Uri.file(`${fx.dir}/watched/left.md`), modified: Uri.file(`${fx.dir}/watched/right.md`) };
+  __setTabGroups([{ viewColumn: 1, tabs: [{ input: diff }] }]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "shut.md" })]);
+});
+
+test("a changed file in a background tab is announced and counted, and clears when its tab is activated", async () => {
+  fx.write("watched/c.md", "1");
+  const watch = await store.add(folderWatch({ mode: "changed" }));
+  // An old baseline time makes the file read as changed rather than new.
+  await store.setBaseline(watch.id, { "c.md": 1 });
+  __setTabGroups([behind("c.md")]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.changedFilesStartup", { count: 1, label: "watched", files: "c.md" })]);
+  __fireHostEvent("tabsChanged", {});
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["c.md"]);
+  assert.deepEqual(log, []);
+  __setTabGroups([tabOn("c.md")]);
+  __fireHostEvent("tabsChanged", {});
+  await settle(() => log.length === 1);
+  assert.deepEqual(unseen(watch.id), []);
+  assert.deepEqual(log, [clearedLine("c.md")]);
+});
+
+test("a changed file on screen in a second group's diff shows no message and logs the clear", async () => {
+  fx.write("watched/c.md", "1");
+  const watch = await store.add(folderWatch({ mode: "changed" }));
+  await store.setBaseline(watch.id, { "c.md": 1 });
+  const diff = { input: { original: Uri.file(`${fx.dir}/watched/c.md`), modified: Uri.file(`${fx.dir}/other.md`) } };
+  __setTabGroups([behind(), { viewColumn: 2, tabs: [diff], activeTab: diff }]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => log.length === 1);
+  await idle();
+  assert.deepEqual(log, [clearedLine("c.md")]);
+  assert.deepEqual(unseen(watch.id), []);
+  assert.deepEqual(__infoMessages(), []);
+});
+
+test("restored background tabs clear a pending new file at startup but never a pending change", async () => {
+  const watch = await store.add(folderWatch({ enabled: false }));
+  await store.addUnseen(watch.id, ["n.md", "c.md"], ["n.md"]);
+  __setTabGroups([behind("n.md", "c.md")]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => log.length === 1);
+  __fireHostEvent("tabsChanged", {});
+  __fireHostEvent("visibleEditorsChanged", {});
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["c.md"]);
+  assert.deepEqual(log, [clearedLine("n.md")]);
+});
+
+test("a new file that changes again before being seen needs to be on screen to clear", async () => {
+  const watch = await store.add(folderWatch());
+  await store.addUnseen(watch.id, ["a.md"], ["a.md"]);
+  await store.addUnseen(watch.id, ["a.md"]);
+  assert.deepEqual(store.getUnseenNew(watch.id), []);
+  start();
+  __setTabGroups([behind("a.md")]);
+  __fireHostEvent("tabsChanged", {});
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["a.md"]);
+  assert.deepEqual(log, []);
+});
+
+test("a changed file shown only with unsaved edits is announced and stays unseen", async () => {
+  fx.write("watched/c.md", "1");
+  fx.write("watched/d.md", "1");
+  const watch = await store.add(folderWatch({ mode: "changed" }));
+  await store.setBaseline(watch.id, { "c.md": 1, "d.md": 1 });
+  const dirty = { ...textTab("c.md"), isDirty: true };
+  __setTabGroups([{ viewColumn: 1, tabs: [dirty], activeTab: dirty }]);
+  __setVisibleEditors([{ document: { uri: Uri.file(`${fx.dir}/watched/d.md`), isDirty: true } } as never]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.changedFilesStartup", { count: 2, label: "watched", files: "c.md, d.md" })]);
+  assert.deepEqual(unseen(watch.id).sort(), ["c.md", "d.md"]);
+  assert.deepEqual(log, []);
+});
+
+test("a pending change written again as a new file still has to be on screen", async () => {
+  const watch = await store.add(folderWatch());
+  await store.setBaseline(watch.id, {});
+  // Pending as a change, then deleted and regenerated: the scan reads it as added.
+  await store.addUnseen(watch.id, ["c.md"]);
+  fx.write("watched/c.md", "2");
+  __setTabGroups([behind("c.md")]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "c.md" })]);
+  assert.deepEqual([unseen(watch.id), store.getUnseenNew(watch.id)], [["c.md"], []]);
+});
+
+test("tabs that change while a clear is being saved are read again for the next watch", async () => {
+  const folder = await store.add(folderWatch());
+  const file = await store.add(folderWatch({ target: `${fx.dir}/watched/a.md`, isFile: true, mode: "changed" }));
+  await store.addUnseen(folder.id, ["a.md"]);
+  await store.addUnseen(file.id, ["a.md"]);
+  const save = store.markSeenMany.bind(store);
+  store.markSeenMany = (id: string, paths: string[]): Promise<void> => {
+    const saved = save(id, paths);
+    // The user switches away while the write is pending.
+    __setTabGroups([behind("a.md")]);
+    return saved;
+  };
+  start();
+  __setTabGroups([tabOn("a.md")]);
+  __fireHostEvent("tabsChanged", {});
+  await settle(() => log.length === 1);
+  await idle();
+  assert.deepEqual([unseen(folder.id), unseen(file.id)], [[], ["a.md"]]);
+});
+
+test("a changed file in an unfocused window clears only when the window gets the focus", async () => {
+  const watch = await store.add(folderWatch());
+  await store.addUnseen(watch.id, ["c.md"]);
+  start();
+  __fireWindowState(false);
+  __setTabGroups([tabOn("c.md")]);
+  __fireHostEvent("tabsChanged", {});
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["c.md"]);
+  __fireWindowState(true);
+  await settle(() => unseen(watch.id).length === 0);
+});
+
+test("a merge editor's base file counts as open but not as on screen", async () => {
+  const watch = await store.add(folderWatch());
+  await store.addUnseen(watch.id, ["base.md", "result.md", "new.md"], ["new.md"]);
+  const at = (name: string) => Uri.file(`${fx.dir}/watched/${name}`);
+  const merge = { input: { base: at("base.md"), input1: at("one.md"), input2: at("two.md"), result: at("result.md") } };
+  const added = { input: { base: at("new.md"), input1: at("one.md"), input2: at("two.md"), result: at("result.md") } };
+  start();
+  __setTabGroups([{ viewColumn: 1, tabs: [added, merge], activeTab: merge }]);
+  __fireHostEvent("tabsChanged", {});
+  await settle(() => unseen(watch.id).length === 1);
+  assert.deepEqual(unseen(watch.id), ["base.md"]);
+});
+
+test("one watch failing to save its clear does not stop the others", async () => {
+  const broken = await store.add(folderWatch({ label: "Broken" }));
+  const fine = await store.add(folderWatch({ target: `${fx.dir}/watched/a.md`, isFile: true, mode: "changed" }));
+  await store.addUnseen(broken.id, ["a.md"]);
+  await store.addUnseen(fine.id, ["a.md"]);
+  const save = store.markSeenMany.bind(store);
+  store.markSeenMany = (id: string, paths: string[]): Promise<void> =>
+    id === broken.id ? Promise.reject(new Error("disk full")) : save(id, paths);
+  start();
+  __setTabGroups([tabOn("a.md")]);
+  __fireHostEvent("tabsChanged", {});
+  await settle(() => unseen(fine.id).length === 0 && log.length === 2);
+  const files = Uri.file(nodePath.join(`${fx.dir}/watched`, "a.md")).fsPath;
+  assert.equal(log[0], l10n("folderWatch.markSeenError", { label: "Broken", files, error: "disk full" }));
+});
+
+/** Sets the mark-as-seen setting and raises the configuration change it causes. */
+function setMarkSeen(on: boolean): void {
+  __setConfig("saropaWorkspace", "folderWatch.markSeenOnOpen", on);
+  __fireHostEvent("configChanged", { affectsConfiguration: (s: string) => s === "saropaWorkspace.folderWatch.markSeenOnOpen" });
+}
+
+test("with marking as seen off, files already had are not announced, stay counted and are logged only as left out", async () => {
+  setMarkSeen(false);
+  fx.write("watched/c.md", "1");
+  const watch = await store.add(folderWatch({ mode: "changed" }));
+  await store.setBaseline(watch.id, { "c.md": 1 });
+  fx.write("watched/n.md", "1");
+  fx.write("watched/shut.md", "1");
+  __setTabGroups([tabOn("c.md"), tabOn("n.md", 2)]);
+  start().runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => __infoMessages().length === 1);
+  assert.deepEqual(__infoMessages(), [l10n("folderWatch.newFilesStartup", { count: 1, label: "watched", files: "shut.md" })]);
+  __fireHostEvent("tabsChanged", {});
+  __fireHostEvent("visibleEditorsChanged", {});
+  __fireWindowState(true);
+  await idle();
+  assert.deepEqual(unseen(watch.id).sort(), ["c.md", "n.md", "shut.md"]);
+  const leftOut = (name: string): string =>
+    l10n("folderWatch.openSuppressed", { file: Uri.file(nodePath.join(`${fx.dir}/watched`, name)).fsPath, label: "watched" });
+  assert.deepEqual([...log].sort(), [leftOut("c.md"), leftOut("n.md")].sort());
+});
+
+test("turning marking as seen back on clears what is already had, without any other event", async () => {
+  setMarkSeen(false);
+  const watch = await store.add(folderWatch());
+  await store.addUnseen(watch.id, ["a.md", "b.md"]);
+  __setTabGroups([tabOn("a.md")]);
+  start();
+  __fireHostEvent("tabsChanged", {});
+  await idle();
+  assert.deepEqual([unseen(watch.id), log], [["a.md", "b.md"], []]);
+  // A change to some other setting does not trigger a pass.
+  __setConfig("saropaWorkspace", "folderWatch.markSeenOnOpen", true);
+  __fireHostEvent("configChanged", { affectsConfiguration: () => false });
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["a.md", "b.md"]);
+  setMarkSeen(true);
+  await settle(() => log.length === 1);
+  assert.deepEqual([unseen(watch.id), log], [["b.md"], [clearedLine("a.md")]]);
 });
 
 test("a watched file that is already open shows no message", async () => {
@@ -236,11 +519,55 @@ test("a watched file that is already open shows no message", async () => {
   const watch = await store.add(folderWatch({ target: `${fx.dir}/watched/notes.txt`, isFile: true, mode: "changed" }));
   await store.setBaseline(watch.id, {});
   __setTabGroups([tabOn("notes.txt")]);
+  const counts = countChanges();
   start().runStartupScan();
   mock.timers.tick(1500);
-  await settle(() => unseen(watch.id).length === 1);
+  await settle(() => counts() === 2);
   await idle();
+  assert.deepEqual(unseen(watch.id), []);
   assert.deepEqual(__infoMessages(), []);
+});
+
+test("opening an unseen file later clears it from every watch that lists it and signals a repaint", async () => {
+  const folder = await store.add(folderWatch());
+  const file = await store.add(folderWatch({ target: `${fx.dir}/watched/a.md`, isFile: true, mode: "changed" }));
+  const repo = await store.add({ id: "repoKeys", target: "bad", kind: "repo", isFile: false, mode: "new", enabled: false });
+  await store.addUnseen(folder.id, ["a.md", "b.md"]);
+  await store.addUnseen(file.id, ["a.md"]);
+  await store.addUnseen(repo.id, ["issue:1"]);
+  start();
+  const counts = countChanges();
+  __setTabGroups([tabOn("a.md", 2)]);
+  __fireHostEvent("tabsChanged", {});
+  await settle(() => counts() === 2);
+  assert.deepEqual([unseen(folder.id), unseen(file.id), unseen(repo.id)], [["b.md"], [], ["issue:1"]]);
+});
+
+test("a visible editor without a tab also clears its file, and nothing is cleared after dispose", async () => {
+  const watch = await store.add(folderWatch());
+  await store.addUnseen(watch.id, ["a.md", "b.md"]);
+  const running = start();
+  __setVisibleEditors([{ document: { uri: Uri.file(`${fx.dir}/watched/a.md`) } } as never]);
+  __fireHostEvent("visibleEditorsChanged", {});
+  await settle(() => unseen(watch.id).length === 1);
+  running.dispose();
+  __setTabGroups([tabOn("b.md")]);
+  __fireHostEvent("tabsChanged", {});
+  __fireHostEvent("visibleEditorsChanged", {});
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["b.md"]);
+});
+
+test("a file left unseen and restored as a tab is cleared by the startup pass, not at construction", async () => {
+  const watch = await store.add(folderWatch({ enabled: false }));
+  await store.addUnseen(watch.id, ["a.md"]);
+  __setTabGroups([tabOn("a.md")]);
+  const running = start();
+  await idle();
+  assert.deepEqual(unseen(watch.id), ["a.md"]);
+  running.runStartupScan();
+  mock.timers.tick(1500);
+  await settle(() => unseen(watch.id).length === 0);
 });
 
 test("changed mode also reports a file whose time moved forward, in a mixed message", async () => {

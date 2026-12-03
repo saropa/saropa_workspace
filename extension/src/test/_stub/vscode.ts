@@ -295,6 +295,8 @@ export function __resetStatusMessages(): void {
 
 export const window = {
   activeTextEditor: undefined as { viewColumn?: number } | undefined,
+  // Focus as last driven by __fireWindowState; a test window starts focused.
+  state: { focused: true },
   setStatusBarMessage(text: string, _hideAfterMs?: number): { dispose(): void } {
     statusMessages.push(text);
     return { dispose: () => undefined };
@@ -355,6 +357,7 @@ export const window = {
 
 // Test drivers for the window activity events.
 export function __fireWindowState(focused: boolean): void {
+  window.state.focused = focused;
   windowStateEmitter.fire({ focused });
 }
 // Fires a text-editor-selection change with an empty payload — enough to count as

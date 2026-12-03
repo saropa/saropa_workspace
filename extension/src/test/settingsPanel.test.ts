@@ -88,12 +88,20 @@ test("the header, search box, close button and tooltip holder are present", () =
 test("every setting on the page is unique and exists in the extension manifest with a description", () => {
   SettingsPanel.show(context());
   const keys = keysOnPage(panel().webview.html);
-  assert.equal(keys.length, 36);
+  assert.equal(keys.length, 37);
   assert.equal(new Set(keys).size, keys.length);
   const props = realManifest().contributes.configuration.reduce((all, c) => ({ ...all, ...c.properties }), {} as Record<string, { description?: string }>);
   for (const key of keys) {
     assert.equal(typeof props[`saropaWorkspace.${key}`]?.description, "string", key);
   }
+});
+
+test("the watches card has a toggle for marking opened watched files as seen, and turning it off is saved", async () => {
+  SettingsPanel.show(context());
+  // The card title and its toggle, in that order, ahead of the next card.
+  assert.match(panel().webview.html, /<div class="ttl">Watches<\/div>(?:(?!class="ttl")[\s\S])*<label class="toggle"><input type="checkbox" data-key="folderWatch\.markSeenOnOpen" \/>/);
+  send({ type: "change", key: "folderWatch.markSeenOnOpen", value: false });
+  await settle(() => read("folderWatch.markSeenOnOpen") === false);
 });
 
 test("each control type is rendered for its setting", () => {
@@ -128,7 +136,7 @@ test("a description is escaped inside the tooltip attribute, and a setting witho
 test("a manifest without a configuration list still renders every row, without tooltips", () => {
   SettingsPanel.show(context({}));
   const html = panel().webview.html;
-  assert.equal(keysOnPage(html).length, 36);
+  assert.equal(keysOnPage(html).length, 37);
   assert.equal(html.includes("data-tip="), false);
 });
 

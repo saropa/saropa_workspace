@@ -151,6 +151,7 @@ A representative sample below — open **Settings → Extensions → Saropa Work
 | `recipes.largeNewFileKB` | `1024` | Size in kilobytes above which the Large new file watch recipe lists a file added in the last 7 days (10 to 1048576). |
 | `recipes.changelogFile` | `CHANGELOG.md` | Changelog file the Changelog check recipe reads, relative to the project folder. |
 | `configDir` | `.saropa` | The folder holding the project shortcut file. |
+| `folderWatch.markSeenOnOpen` | `true` | Marks a watched file as seen when it is already in the editor: a new file once open, a changed file once on screen. |
 | `releaseBoard.enabled` | `true` | Shows the Release Board button and commands. |
 | `releaseBoard.profile` | `deliberate` | Which severities stop a release: `rush`, `deliberate` or `zero`. |
 | `releaseBoard.projects` | `[]` | Folders the board includes besides the folders open in the window, one absolute path each (up to 40). A user setting: a workspace cannot change it. Use the **Projects** button on the board to add, add every project inside a parent folder, or remove; each folder is read like a workspace folder, with its own `.saropa/release-board.json` when it has one. Empty shows only the open folders. |

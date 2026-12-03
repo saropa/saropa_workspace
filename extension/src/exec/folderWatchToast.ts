@@ -1,11 +1,10 @@
 // Toast text and actions for the folder/file/repo watches: list formatting, the
 // new-vs-changed wording and the open action. Split out of folderWatchEngine.
 import * as vscode from "vscode";
-import * as path from "path";
 import { FolderWatch, FolderWatchDelta } from "../model/folderWatch";
 import { l10n } from "../i18n/l10n";
 import { GitHubWatchItem, newestRepoItem } from "../github/githubTypes";
-import { pathEquals } from "../utils/pathCompare";
+import { deltaUri } from "./folderWatchOpen";
 
 // How many filenames a toast lists before collapsing the rest into "+N more", so a
 // burst of new files names the first few (UX: name the item) without an unbounded
@@ -78,53 +77,6 @@ function folderDeltaMessage(
     isStartup ? "folderWatch.newFilesStartup" : "folderWatch.newFiles",
     { count: delta.added.length, label, files: summary }
   );
-}
-
-// The file a delta entry stands for: a file watch IS its target, while a folder
-// watch's entries are relative to the watched folder.
-function deltaUri(watch: FolderWatch, file: string): vscode.Uri {
-  return watch.isFile
-    ? vscode.Uri.file(watch.target)
-    : vscode.Uri.file(path.join(watch.target, file));
-}
-
-// The file behind a tab input. Matched on shape rather than by tab-input class so
-// text, custom-editor and notebook tabs (`uri`) and the edited side of a diff
-// (`modified`) all count as having the file open. Webviews and terminals carry
-// neither.
-function tabUri(input: unknown): vscode.Uri | undefined {
-  const shape = input as { uri?: vscode.Uri; modified?: vscode.Uri } | undefined;
-  return shape?.uri ?? shape?.modified;
-}
-
-// Every local file the window has open right now. Tabs cover background tabs that
-// have no editor; visible editors cover an editor the tab model does not list.
-// Loaded documents are deliberately not consulted: extensions load documents the
-// user never sees.
-function openFilePaths(): string[] {
-  const tabs = vscode.window.tabGroups.all.flatMap((group) =>
-    group.tabs.map((tab) => tabUri(tab.input))
-  );
-  const editors = vscode.window.visibleTextEditors.map((e) => e.document.uri);
-  return [...tabs, ...editors]
-    .filter((uri): uri is vscode.Uri => uri !== undefined && uri.scheme === "file")
-    .map((uri) => path.normalize(uri.fsPath));
-}
-
-/**
- * The delta without the files already open in this window: announcing a file the
- * user has open tells them nothing. Call it immediately before showing the toast,
- * so a file opened between its detection and the toast is covered too. Only the
- * announcement is filtered; the baseline and the unseen count are the caller's.
- */
-export function withoutOpenFiles(watch: FolderWatch, delta: FolderWatchDelta): FolderWatchDelta {
-  const open = openFilePaths();
-  const closed = (file: string): boolean => {
-    const target = path.normalize(deltaUri(watch, file).fsPath);
-    // pathEquals, because a tab and the watch can spell one path in different casing.
-    return !open.some((candidate) => pathEquals(candidate, target));
-  };
-  return { added: delta.added.filter(closed), changed: delta.changed.filter(closed) };
 }
 
 // Opens the first changed/new file (folder watch) or the target itself (file

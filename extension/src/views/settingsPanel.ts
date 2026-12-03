@@ -64,6 +64,14 @@ const SECTIONS: readonly SettingSection[] = [
       { key: "suggestPinnedTab.afterHours", labelKey: "settings.suggestPinnedTabHours", type: "number" },
     ],
   },
+  // Behavior of the folder and file watches. The value is read where it acts, by the
+  // watch engine, so this row only writes it.
+  {
+    titleKey: "settings.section.watches",
+    settings: [
+      { key: "folderWatch.markSeenOnOpen", labelKey: "settings.markSeenOnOpen", type: "boolean" },
+    ],
+  },
   {
     titleKey: "settings.section.recipes",
     settings: [

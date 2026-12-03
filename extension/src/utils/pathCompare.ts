@@ -62,9 +62,10 @@ export function isCaseInsensitiveFS(): boolean {
 /**
  * Case-normalize a value for comparison purposes only. Never surface this
  * return value to the user or use it as a path — only `base`/`fullPath`
- * themselves (or slices of them) preserve real casing.
+ * themselves (or slices of them) preserve real casing. Exported so a caller can
+ * key a set by the same rules `pathEquals` compares with.
  */
-function normalizeForCompare(value: string): string {
+export function normalizeForCompare(value: string): string {
   return isCaseInsensitiveFS() ? value.toLowerCase() : value;
 }
 

@@ -79,12 +79,13 @@ const events = {
   themeChanged: new EventEmitter<unknown>(),
   configChanged: new EventEmitter<{ affectsConfiguration(section: string): boolean }>(),
   tabsChanged: new EventEmitter<unknown>(),
+  visibleEditorsChanged: new EventEmitter<unknown>(),
 };
 
 /** Names of the events a test can fire with `__fireHostEvent`. */
 export type HostEventName = keyof typeof events;
 
-/** Test hook: fires one of the document, folder, theme, configuration or tab events with `payload`. */
+/** Test hook: fires one of the document, folder, theme, configuration, tab or visible-editor events with `payload`. */
 export function __fireHostEvent(name: HostEventName, payload: unknown): void {
   (events[name] as EventEmitter<unknown>).fire(payload);
 }
@@ -354,6 +355,8 @@ export interface FakeTabGroup {
   readonly viewColumn: number;
   readonly isActive?: boolean;
   readonly tabs: ReadonlyArray<{ readonly input: unknown }>;
+  /** The tab the group shows; absent means no tab of the group is on screen. */
+  readonly activeTab?: { readonly input: unknown; readonly isDirty?: boolean };
 }
 
 let tabGroupList: readonly FakeTabGroup[] = [];
@@ -369,6 +372,7 @@ export const hostWindow = {
   createStatusBarItem,
   createQuickPick,
   withProgress,
+  onDidChangeVisibleTextEditors: events.visibleEditorsChanged.event,
   tabGroups: {
     get all(): readonly FakeTabGroup[] {
       return tabGroupList;
