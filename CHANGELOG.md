@@ -64,8 +64,8 @@ Folder watches now leave alone what you can already see: no alert for a new file
 ---
 
 ## [2.15.0]
-Moved a file? Your shortcut can now go find it, shortcuts that share an id get spotted and repaired, and scheduled runs are a lot safer. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-0)
 
+Moved a file? Your shortcut can now go find it, shortcuts that share an id get spotted and repaired, and scheduled runs are a lot safer. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-0)
 
 ### Added
 
