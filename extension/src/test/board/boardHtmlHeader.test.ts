@@ -128,7 +128,7 @@ test("no board count is wrapped in brackets", () => {
   const m = buildBoard(cfg, rows, undefined, true);
   const html = verdict(m.projects[0], t, new Map([["app", m.projects[0].light], ["name:app", "App"]]));
   assert.ok(html.includes('<span class="pill"'), "the row renders a count pill");
-  assert.equal(/[(\[]\s*<span class="pill"|<\/span>\s*[)\]]/.test(html), false, "a rendered count is not wrapped in brackets");
+  assert.equal(/[([]\s*<span class="pill"|<\/span>\s*[)\]]/.test(html), false, "a rendered count is not wrapped in brackets");
 });
 
 test("the actions menu holds the tags and rules entry when its label exists, and no view menu is drawn", () => {

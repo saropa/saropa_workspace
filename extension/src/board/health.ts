@@ -121,6 +121,7 @@ export function parseLintsFile(text: string, mtimeMs: number): LintRead {
 // The number of tests run and failed, from the summary line of common runners. Undefined
 // when the output has none: the board then knows only the exit code.
 export function parseTestTally(output: string): { run: number; failed: number } | undefined {
+  // eslint-disable-next-line no-control-regex -- ESC is what starts the ANSI color codes being stripped
   const text = output.replace(/\x1b\[[0-9;]*m/g, "");
   // node:test
   const nt = /^(?:# |ℹ )tests (\d+)[\s\S]*?^(?:# |ℹ )fail (\d+)/m.exec(text);

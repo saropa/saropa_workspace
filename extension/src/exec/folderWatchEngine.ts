@@ -18,7 +18,7 @@ import { scanFolderTarget, scanRepoTarget, repoPollIntervalMs } from "./folderWa
 import { toastFolderDelta, toastRepoItems } from "./folderWatchToast";
 import { deltaUri, seenInWindow, windowFiles, withoutSeenFiles, WindowFiles } from "./folderWatchOpen";
 import { l10n } from "../i18n/l10n";
-import { GitHubRequestError, repoIssuesUrl } from "../github/githubClient";
+import { GitHubRequestError } from "../github/githubClient";
 import { GitHubWatchItem, RepoScanError } from "../github/githubTypes";
 
 // Engine for the folder/file watches (PLAN_FILE_AND_FOLDER_WATCH). Two jobs:

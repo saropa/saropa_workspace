@@ -11,7 +11,6 @@ import { tappedShortcuts } from "../model/tappedShortcuts";
 import { telemetry } from "../exec/telemetry";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { l10n } from "../i18n/l10n";
-import { gatedNotice } from "./activationOffers";
 
 // Re-exported so existing import paths keep working.
 export {

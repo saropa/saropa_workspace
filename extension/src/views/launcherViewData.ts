@@ -1,5 +1,4 @@
 import * as vscode from "vscode";
-import * as path from "path";
 import { ShortcutStore } from "../model/shortcutStore";
 import { FolderWatchStore, isGlobalWatch, watchAlertsIn, watchDisplayName, watchKind } from "../model/folderWatch";
 import { l10n } from "../i18n/l10n";
@@ -9,7 +8,7 @@ import { fileLauncherItem } from "./launcherFileItem";
 import { scriptLauncherItem } from "./launcherScriptItem";
 import { adbLauncherItems } from "./launcherAdbItem";
 import { hasInteractiveTokens } from "../exec/promptTokens";
-import { ProjectFilesTreeProvider, formatRelativeTime } from "./projectFilesProvider";
+import { formatRelativeTime } from "./projectFilesProvider";
 import { ScriptsTreeProvider } from "./scriptsTreeProvider";
 import { glyphForCategory, ProjectFileInfo } from "../model/projectFiles";
 import type { AndroidProjectProfile } from "../model/androidProjectProfile";

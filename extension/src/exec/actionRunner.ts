@@ -1,5 +1,4 @@
 import * as vscode from "vscode";
-import * as path from "path";
 import { MacroStep, Shortcut } from "../model/shortcut";
 import { telemetry, RunSource } from "./telemetry";
 import { runStatusRegistry } from "./runStatus";
@@ -15,9 +14,9 @@ import { runInBackground } from "./backgroundRunner";
 import { recordLastReport } from "./lastReport";
 import { openReport } from "./reportOpen";
 import { runRoutine, noteActionFailure } from "./routineRunner";
-import { fenceBlock, buildCommandReport, summarizeReportBody } from "./actionReport";
+import { buildCommandReport } from "./actionReport";
 import { feedOfAction, formatSummaryLine, summarizeShellRun } from "../board/reportSummary";
-import { firstWorkspacePath, expandRecipeTokens, reportRelativePath } from "./actionTokens";
+import { firstWorkspacePath, expandRecipeTokens } from "./actionTokens";
 
 // Re-exported so existing import paths keep working.
 export { firstWorkspacePath, expandRecipeTokens, reportRelativePath } from "./actionTokens";

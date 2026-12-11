@@ -14,6 +14,7 @@ export const MAX_GROUP_NAME = 60;
 // holding a control character.
 export function cleanGroupName(raw: string): string | undefined {
   const name = tidyGroupName(raw);
+  // eslint-disable-next-line no-control-regex -- a name holding a control character is rejected on purpose
   return name === "" || name.length > MAX_GROUP_NAME || /[\u0000-\u001f\u007f]/.test(name) ? undefined : name;
 }
 

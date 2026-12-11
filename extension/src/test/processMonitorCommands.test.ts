@@ -9,7 +9,6 @@ import {
   __registeredCommands, __lastWebviewPanel, __resetWebviewPanels, __infoMessages, __resetInfo, __warningMessages,
   __resetWarnings, __openedDocuments, __resetOpenedDocuments, __setWorkspaceFolders, __progressRuns, __resetHosts,
 } from "./_stub/vscode";
-import { fakeContext } from "./_stub/context";
 import { registerProcessMonitorCommands } from "../exec/processMonitorCommands";
 import { registrarContext, captureRegistrations } from "./registrarCheck";
 import { renderShell } from "../views/dashboardShell";

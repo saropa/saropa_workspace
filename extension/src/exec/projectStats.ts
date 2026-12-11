@@ -8,13 +8,9 @@ import { openReport } from "./reportOpen";
 import { l10n } from "../i18n/l10n";
 import {
   MAX_FILES,
-  summarizeLanguages,
-  parseStatsMarker,
   findPreviousStatsMarker,
-  statsHeadline,
   buildStatsMarkdown,
 } from "./projectStatsReport";
-import type { StatsMarker } from "./projectStatsReport";
 
 // Re-exported so existing import paths keep working.
 export { summarizeLanguages, parseStatsMarker, findPreviousStatsMarker, statsHeadline, buildStatsMarkdown } from "./projectStatsReport";

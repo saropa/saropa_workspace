@@ -54,6 +54,7 @@ Behind-the-scenes upkeep only; nothing changes in how the extension works. [saro
 ### Internal
 
 - ESLint now checks the extension's TypeScript: `npm run lint` runs it (type checking stays in `npm run check-types`), and a VS Code task lists the findings in the Problems panel when the folder opens.
+- Removed the unused imports, variables and parameters that lint reported, and cleared its unneeded-escape and control-character findings.
 
 ---
 

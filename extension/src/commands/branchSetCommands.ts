@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { Shortcut, isAnnotationShortcut } from "../model/shortcut";
+import { isAnnotationShortcut } from "../model/shortcut";
 import { shortcutDisplayName } from "../model/shortcutDisplayName";
 import { ShortcutStore } from "../model/shortcutStore";
 import { BranchSetBinder } from "../exec/branchSets";

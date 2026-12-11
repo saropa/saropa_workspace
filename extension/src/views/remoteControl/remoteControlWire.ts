@@ -2,7 +2,7 @@
 // webview and the pieces it is built from. Types only. Split out of
 // remoteControlData.ts, which re-exports them.
 
-import { AdbCommandEntry, AdbCommandGroup, groupAdbCatalog } from "../../model/adbCommandCatalog";
+import { AdbCommandEntry, AdbCommandGroup } from "../../model/adbCommandCatalog";
 
 import { AndroidProjectProfile } from "../../model/androidProjectProfile";
 

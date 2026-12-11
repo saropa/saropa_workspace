@@ -208,7 +208,6 @@ test("by default every context is in hand and any time fits, so nothing is hidde
   assert.deepEqual(v.have, v.contexts.map((c) => c.id));
   assert.equal(v.doable, 2);
   assert.equal(v.needOther, 0);
-  const html = sittingsBox(m, t);
   const menu = pillMenus(t, m);
   assert.equal(menu.match(/data-act="have:[a-z]+" aria-checked="true"/g)?.length, v.contexts.length);
   assert.ok(menu.includes('data-act="haveall"'));

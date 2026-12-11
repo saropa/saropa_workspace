@@ -54,7 +54,7 @@ export function registerPinConfigCommands(
   // for readability only.
   registerRunConfigCommands(context, store);
   registerFileOpCommands(context, store);
-  registerProcessControlCommands(context, store);
+  registerProcessControlCommands(context);
   registerScheduleTriggerCommands(context, store);
   registerLifecycleCommands(context, store);
 }
@@ -180,10 +180,8 @@ function registerFileOpCommands(
 }
 
 // Process control for a running shortcut: graceful stop and the force-kill escape hatch.
-function registerProcessControlCommands(
-  context: vscode.ExtensionContext,
-  store: ShortcutStore
-): void {
+// Takes no store: both commands act on the process registry by shortcut id.
+function registerProcessControlCommands(context: vscode.ExtensionContext): void {
   const { regShortcut } = shortcutCommandRegistrar(context);
 
   regShortcut("saropaWorkspace.stopPin", (shortcut) => {

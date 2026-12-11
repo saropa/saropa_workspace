@@ -13,7 +13,6 @@
 import * as vm from "node:vm";
 import {
   dispatchEvent,
-  FakeDataTransfer,
   FakeElement,
   FakeEvent,
   FakeEventTarget,

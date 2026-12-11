@@ -1,16 +1,5 @@
 // Client script for the set-parameters panel webview. Split out of setParamsPanel.ts.
 
-import * as vscode from "vscode";
-
-
-
-
-
-
-
-
-
-
 // Client renderer. Carries no display strings of its own (the Browse button reuses
 // the field's host-supplied label convention below) — waits for `init`, builds one
 // row per field by kind, posts `browse`/`save`/`cancel` intents back to the host.

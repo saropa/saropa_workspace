@@ -2,7 +2,6 @@
 // action runners. Split out of actionRunner.ts, which re-exports them.
 
 import * as vscode from "vscode";
-import * as path from "path";
 
 // The primary workspace folder's absolute path, or undefined with no folder open. The
 // cwd fallback for a shell/macro action that carries no explicit cwd of its own.

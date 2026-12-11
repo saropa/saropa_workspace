@@ -14,7 +14,7 @@
 // ExtensionContext (an in-memory Map), not here.
 
 import * as nodeFs from "node:fs";
-import { Disposable, applyEdit, recordWarning, recordInfo, languages as readLanguages } from "./vscodeExtras";
+import { applyEdit, recordWarning, recordInfo, languages as readLanguages } from "./vscodeExtras";
 
 import { FileType, Uri, WorkspaceFolder, EventEmitter } from "./vscodeTypes";
 import { findFiles } from "./vscodeFind";

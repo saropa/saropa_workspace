@@ -10,6 +10,7 @@ export interface Parsed {
 
 const UNKNOWN: Parsed = { result: "unknown" };
 
+// eslint-disable-next-line no-control-regex -- ESC is what starts the ANSI color codes being stripped
 const stripAnsi = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 function linesOf(output: string): string[] {

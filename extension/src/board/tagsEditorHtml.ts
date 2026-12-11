@@ -39,7 +39,7 @@ export interface EditorMeta {
 const NO_META: EditorMeta = { folders: [], folder: 0, file: "", lossy: "" };
 
 // The data the script starts from. A "<" is written as a unicode escape so no text in it can close the script.
-function dataBlock(t: TagsLabelTable, state: EditorState, sev: SeverityInput, focus: readonly string[], meta: EditorMeta): string {
+function dataBlock(t: TagsLabelTable, state: EditorState, sev: SeverityInput, focus: readonly string[]): string {
   const json = JSON.stringify({ t, focus, state, sev: severityData(sev.labels, sev.draft), defaults: defaultState(), colours: COLOUR_HEX, effects: EFFECTS, linkPhrases: DEFAULT_LINK_PHRASES, shipped: DEFAULT_TAGS.map((d) => d.id), colourNames: COLOUR_NAMES, defaultSeqWords: DEFAULT_SEQ_WORDS, defaultKinds: DEFAULT_KINDS, defaultKindOrder: DEFAULT_KIND_ORDER, defaultStatusWords: DEFAULT_STATUS_WORDS, defaultContainerWords: DEFAULT_CONTAINER_WORDS });
   return json.split("<").join("\\u003c");
 }
@@ -67,7 +67,7 @@ ${where}
 ${panel("tags", tagsBody)}${panel("link", linkBody)}${panel("naming", namingBody)}${panel("severity", severityBody)}
 <div class="bar"><button type="button" id="save" class="primary" disabled${tab === "severity" ? " hidden" : ""} title="${e(t.saveTip)}">${e(t.save)}</button><button type="button" id="cancel" class="secondary" title="${e(t.cancelTip)}">${e(t.cancel)}</button><button type="button" id="import" class="secondary" title="${e(t.importTip)}">${e(t.import)}</button><button type="button" id="export" class="secondary" title="${e(t.exportTip)}">${e(t.export)}</button><button type="button" id="reset" class="secondary" title="${e(t.resetTip)}">${e(t.reset)}</button><button type="button" id="open-json" class="secondary" title="${e(t.openJsonTip)}">${e(t.openJson)}</button><span id="msg" role="alert" aria-live="assertive" title="${e(t.title)}"></span></div>
 </main>
-<script nonce="${nonce}">const INIT=${dataBlock(t, state, sev, focus, meta)};
+<script nonce="${nonce}">const INIT=${dataBlock(t, state, sev, focus)};
 ${SEVERITY_SCRIPT}
 ${TAGS_SCRIPT}</script></body></html>`;
 }

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Page } from "./_stub/fakeDom";
-import { openWith, ITEMS, cardNames, lastState, head } from "./launcherWebviewFixture";
+import { openWith, ITEMS, cardNames, lastState } from "./launcherWebviewFixture";
 
 test("the pane head cycles grouped, A to Z, Z to A and back, keeping focus on the head", () => {
   const page = openWith(ITEMS);

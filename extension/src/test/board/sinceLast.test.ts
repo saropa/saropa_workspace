@@ -200,10 +200,8 @@ test("a report with no commits, and a record from before reports were read, work
   assert.equal(diffSeen(old, digestOf(board(withReports("go", [{ kind: "delta", count: 2, at: 100 }])), 300))?.changes[0].reports[0].count, 2);
 });
 
-test("records with reports compare by their times and counts, and survive a round trip", () => {
+test("records with reports survive a round trip, and malformed report entries are dropped", () => {
   const a = digestOf(board(withReports("go", [{ kind: "standup", count: 3, at: 100 }])), 1);
-  const b = digestOf(board(withReports("go", [{ kind: "standup", count: 3, at: 100 }])), 2);
-  const c = digestOf(board(withReports("go", [{ kind: "standup", count: 3, at: 101 }])), 2);
   assert.deepEqual(readSeen(JSON.parse(JSON.stringify(a))), a);
   const broken = JSON.parse(JSON.stringify(a));
   broken.projects.app.reports.standup.count = "x";

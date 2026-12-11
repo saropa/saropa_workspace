@@ -2,8 +2,6 @@
 // layout and the one-line headline summarized from command output. Pure. Split out
 // of actionRunner.ts, which re-exports them.
 
-import * as path from "path";
-
 // Wrap raw command output in a Markdown fenced code block so a Markdown preview
 // renders it as monospace preformatted text instead of mangling it as prose — a
 // `git log --stat` / `git status` dump read as Markdown is the "unreadable slop"

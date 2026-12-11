@@ -226,7 +226,7 @@ export function parsePubspec(text: string): {
       continue;
     }
     const indent = line.length - line.replace(/^\s*/, "").length;
-    const key = /^\s*([A-Za-z0-9_.\-]+)\s*:/.exec(line);
+    const key = /^\s*([A-Za-z0-9_.-]+)\s*:/.exec(line);
     if (indent === 0) {
       const topKey = key?.[1];
       hasFlutterKey = hasFlutterKey || topKey === "flutter";

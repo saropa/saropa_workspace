@@ -3,7 +3,6 @@ import {
   LibraryScript,
   loadScriptLibrary,
 } from "../model/scriptLibrary";
-import { l10n } from "../i18n/l10n";
 
 // A tag-group folder in the Scripts tree. Each distinct tag from the manifest
 // becomes one collapsible folder; a script with multiple tags appears under each.

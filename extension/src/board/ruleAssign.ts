@@ -1,5 +1,5 @@
 import { BoardConfig, BoardStatus, Rule } from "./types";
-import { AssignRefusal, OVERRIDE_RULE_SET, Parsed, docGlob, indentOf, isObject, losesData, parseForEdit, serialize } from "./ruleText";
+import { AssignRefusal, OVERRIDE_RULE_SET, docGlob, isObject, parseForEdit, serialize } from "./ruleText";
 
 export { AssignRefusal, OVERRIDE_RULE_SET, Parsed, docGlob, indentOf, isObject, losesData, parseForEdit, serialize } from "./ruleText";
 export { SEVERITY_KEY, SEVERITY_LEVELS, SeverityOverride, SeverityResult, clearDocStatus, docStatusKeys, overrideKey, setDocSeverity, severityOverrides } from "./ruleSeverity";

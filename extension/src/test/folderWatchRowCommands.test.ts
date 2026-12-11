@@ -5,7 +5,7 @@ import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import {
-  Uri, __setWorkspaceFolders, __resetHosts, __progressRuns, __openedDocuments, __resetOpenedDocuments,
+  __setWorkspaceFolders, __resetHosts, __progressRuns, __openedDocuments, __resetOpenedDocuments,
   __externalOpens, __resetEnv, __recordedCommands, __resetRecordedCommands, __resetHandlers,
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";

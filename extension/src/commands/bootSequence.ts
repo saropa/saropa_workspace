@@ -35,10 +35,6 @@ interface BootSequenceData {
 
 const KEY = "saropaWorkspace.bootSequence";
 
-function emptyData(): BootSequenceData {
-  return { enabled: false, stopOnError: false, pinIds: [] };
-}
-
 class BootSequenceStore {
   // Set by activate(); until then read/write are inert no-ops, mirroring the
   // telemetry singleton so importing this module before activation is safe.

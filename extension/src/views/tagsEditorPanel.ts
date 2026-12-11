@@ -7,7 +7,7 @@ import { LinkContext, previewLinks } from "../board/org/linksPreview";
 import type { OrgDoc } from "../board/org/orgTypes";
 import { groupLanding } from "../board/org/organizeLanding";
 import { overridesOf, settingsOf } from "../board/org/settings";
-import { Profile, SeverityDict } from "../board/severity";
+import { Profile } from "../board/severity";
 import { BoardConfig } from "../board/types";
 import { RULES_FILE } from "../commands/boardConfigLoad";
 import { explainUnreadable, offerUndo, readOrganize, saveState } from "../commands/boardOrganizeEdit";

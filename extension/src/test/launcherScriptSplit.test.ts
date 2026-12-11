@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LEFT_PANEL_LIMITS } from "../views/launcher/launcherSplitLogic";
-import { open, openWith, ITEMS, lastState, button } from "./launcherWebviewFixture";
+import { open, openWith, ITEMS, lastState } from "./launcherWebviewFixture";
 
 test("loading reports the right panel as hidden, then ready, and sizes the left panel to its default", () => {
   const page = open();

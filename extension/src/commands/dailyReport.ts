@@ -3,8 +3,6 @@ import * as path from "path";
 
 import { ShortcutStore } from "../model/shortcutStore";
 
-import { telemetry } from "../exec/telemetry";
-
 import { expandRecipeTokens, reportRelativePath } from "../exec/actionRunner";
 import { openReport } from "../exec/reportOpen";
 import { l10n } from "../i18n/l10n";

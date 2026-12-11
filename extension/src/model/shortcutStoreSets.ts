@@ -1,45 +1,12 @@
 import * as vscode from "vscode";
 import {
   Shortcut,
-  ShortcutExecConfig,
   ShortcutGroup,
-  ShortcutMetric,
-  ShortcutSchedule,
-  ShortcutScope,
   ShortcutSet,
-  ShortcutTrigger,
-  SystemEventName,
   ProjectShortcutsFile,
-  PROJECT_SHORTCUTS_VERSION,
-  PROJECT_FILE_RELATIVE,
   DEFAULT_SET_NAME,
-  emptyProjectShortcutsFile,
-  shortcutKind,
 } from "./shortcut";
-import { parseGlobalPath, globalStoredPath } from "./shortcutPaths";
-import { detectOnDemandRecipes, RecipeCategory, RecipeResult } from "../recipes/detectors";
-import { detectScheduledRecipes } from "../recipes/scheduledRecipes";
-import { detectSuiteRecipes } from "../recipes/suiteRecipes";
-import { detectProcessRecipes } from "../recipes/processRecipes";
-import { detectHygieneRecipes } from "../recipes/hygieneRecipes";
-import { detectRoutineRecipes } from "../recipes/routineRecipes";
-import { detectAiContextRecipes } from "../recipes/aiContextRecipes";
-import { getOutputChannel } from "../exec/runner";
-import { SharedShortcut } from "../import/shareLink";
-import { l10n } from "../i18n/l10n";
 import {
-  MoveTarget,
-  GLOBAL_STATE_KEY,
-  GLOBAL_GROUPS_KEY,
-  RECIPE_GROUPS,
-  RECIPE_SUBGROUPS,
-  RECIPE_GROUP_EXPANDED_PREFIX,
-  recipeGroupId,
-  recipeSubGroupId,
-  isSyntheticRecipeGroupId,
-  recipeGroupColor,
-  isGlobPattern,
-  setsEqual,
   sameSetName,
 } from "./shortcutStoreShared";
 import { ShortcutStoreMutation } from "./shortcutStoreMutation";

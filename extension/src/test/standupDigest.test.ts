@@ -10,7 +10,6 @@ import {
   parseGitLog,
   buildStandupMarkdown,
   type CommitEntry,
-  type StandupDigest,
 } from "../exec/standupDigest";
 
 function entry(over: Partial<CommitEntry> = {}): CommitEntry {

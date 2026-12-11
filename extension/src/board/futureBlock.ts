@@ -226,6 +226,7 @@ function safeCut(v: string): string {
 // One line of plain text: bidi overrides and zero-width characters are dropped, line
 // breaks and other control characters become spaces, and the text is cut to the limit.
 export function oneLine(v: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are what this strips from the text
   return safeCut(v.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim());
 }
 

@@ -144,6 +144,7 @@ export function parseSummaryLine(text: string): ReportSummary | undefined {
 // The number of findings in lint output, from the summary line of common linters. Undefined
 // when the output has none: the report then carries no count.
 export function parseLintCount(output: string): number | undefined {
+  // eslint-disable-next-line no-control-regex -- ESC is what starts the ANSI color codes being stripped
   const text = output.replace(/\x1b\[[0-9;]*m/g, "");
   const dart = /^\s*(\d+) issues? found\./m.exec(text);
   if (dart) {

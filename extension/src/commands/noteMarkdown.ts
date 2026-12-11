@@ -26,6 +26,7 @@ function inlineMarkup(line: string): string {
   // Code spans are lifted out first (NUL-delimited slots; any NUL in the text is dropped)
   // so link, bold and italic rules never rewrite what is inside backticks.
   const spans: string[] = [];
+  // eslint-disable-next-line no-control-regex -- NUL is the slot delimiter, so any in the input is dropped
   let s = escapeMd(line.replace(/\u0000/g, "")).replace(/`([^`]+)`/g, (_m, code: string) => {
     // Quotes are escaped here because a span can land inside a link or image attribute.
     spans.push(code.replace(/"/g, "&quot;"));
@@ -41,6 +42,7 @@ function inlineMarkup(line: string): string {
   s = s.replace(/__(.+?)__/g, "<strong>$1</strong>");
   s = s.replace(/\*(.+?)\*/g, "<em>$1</em>");
   s = s.replace(/_(.+?)_/g, "<em>$1</em>");
+  // eslint-disable-next-line no-control-regex -- NUL delimits the code-span slots restored here
   return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => `<code>${spans[Number(i)]}</code>`);
 }
 

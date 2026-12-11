@@ -1,5 +1,5 @@
 import { blankFences } from "./fences";
-import { MAX_FACTS_CHARS, MAX_LINE, mapLinks, needsLineParts, needsSeparators, needsTargets, parseNeeds, readsNeeds } from "./docFacts";
+import { MAX_FACTS_CHARS, mapLinks, needsLineParts, needsSeparators, needsTargets, parseNeeds, readsNeeds } from "./docFacts";
 
 // Adds a "Needs:" line to the text of a document, or takes a target out of one. Every line break
 // is kept as it was, and so is a missing final one. The result must read back through the same

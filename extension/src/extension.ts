@@ -7,30 +7,13 @@ import { ShortcutsTreeProvider } from "./views/shortcutsTreeProvider";
 import { ShortcutFilterState } from "./views/shortcutFilter";
 import { registerFilterCommands } from "./commands/filterCommands";
 import { DoubleClickDispatcher } from "./exec/doubleClick";
-import { registerShortcutCommands, createRoutineHooks } from "./commands/shortcutCommands";
-import { registerSetCommands } from "./commands/setCommands";
-import { registerBranchSetCommands } from "./commands/branchSetCommands";
-import { registerSimulationPreview } from "./commands/simulateRun";
-import { registerRunAnalytics } from "./commands/runAnalytics";
+// Command modules and background engines are imported where they are constructed
+// (activation/wiring*.ts), not here.
 import { bootSequence, maybeRunBootSequenceOnOpen } from "./commands/bootSequence";
 import { initFocusMode } from "./commands/focusMode";
-import { registerRunOutputDiff } from "./commands/diffRuns";
-import { setRoutineHooks } from "./exec/runner";
 import { Scheduler } from "./exec/scheduler";
-import { ChainRunner } from "./exec/chainRunner";
-import { GitEventWatcher } from "./exec/systemEvents";
 import { BranchTracker } from "./exec/gitBranch";
-import { BranchSetBinder } from "./exec/branchSets";
-import { IdleMonitor } from "./exec/idleMonitor";
 import { ShortcutExpiry } from "./exec/shortcutExpiry";
-import { Heartbeat } from "./exec/heartbeat";
-import { registerProcessMonitorCommands } from "./exec/processMonitorCommands";
-import { PlannerPanel } from "./views/plannerPanel";
-import { registerHygieneCommands } from "./exec/hygieneCommands";
-import { registerBloatCommands } from "./exec/bloatCommands";
-import { registerProjectStatsCommand } from "./exec/projectStats";
-import { processRegistry } from "./exec/processRegistry";
-import { metricBadges } from "./exec/metricBadges";
 import { runStatusRegistry } from "./exec/runStatus";
 import { telemetry } from "./exec/telemetry";
 import { scheduleErrors } from "./exec/scheduleErrors";
@@ -40,7 +23,6 @@ import { runOutputs } from "./exec/runOutputs";
 import { shortcutBadges } from "./exec/shortcutBadges";
 import { clearLastBrief } from "./exec/lastBrief";
 import { tappedShortcuts } from "./model/tappedShortcuts";
-import { registerRecipeCommands } from "./recipes/recipeCommands";
 import { setLocale } from "./i18n/l10n";
 import {
   maybeOfferFavoritesImport,

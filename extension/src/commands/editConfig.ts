@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import {
-  LEGACY_PROJECT_FILE_RELATIVE,
   KNOWN_CONFIG_DIRS,
   configDirName,
   configuredProjectFileRelative,

@@ -36,7 +36,7 @@ import {
   runBootSequence,
   maybeRunBootSequenceOnOpen,
 } from "../commands/bootSequence";
-import type { ExtensionContext, Uri as VscodeUri } from "vscode";
+import type { Uri as VscodeUri } from "vscode";
 
 const asUri = (u: Uri): VscodeUri => u as unknown as VscodeUri;
 

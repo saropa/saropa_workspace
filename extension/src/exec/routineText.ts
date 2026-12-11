@@ -1,6 +1,5 @@
 // Routine summary text helpers: status labels, detail sanitizing and the member
 // outcome shape. Split out of routineRunner so the engine stays focused on running.
-import * as path from "path";
 import { l10n } from "../i18n/l10n";
 // The outcome of one member within a routine run, for the summary report row.
 export interface MemberOutcome {

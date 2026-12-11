@@ -139,8 +139,6 @@ export function buildShortcutRowDescription(
     isFile,
     isRunning,
     isStopping,
-    lastRun,
-    lockedBy,
     sweepBadge,
     metricBadge,
     recentInfo,

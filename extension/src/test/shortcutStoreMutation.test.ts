@@ -53,12 +53,6 @@ afterEach(() => {
   nodeFs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-async function addShortcut(path: string): Promise<void> {
-  const store = new ShortcutStore(fakeContext());
-  await store.init();
-  await store.addShortcut(asUri(Uri.joinPath(folder.uri, path)), "project");
-}
-
 test("setPinPaused stores true, then drops the field on unpause (no stale flag)", async () => {
   // Pausing must round-trip, and unpausing must remove the field entirely so an
   // active shortcut carries no inert paused:false — the collapse-off-to-undefined rule.

@@ -20,7 +20,7 @@ import { ShortcutStore } from "../model/shortcutStore";
 import { FolderWatchStore } from "../model/folderWatch";
 import { l10n } from "../i18n/l10n";
 import type * as vscode from "vscode";
-import { flushEvents, settle } from "./settle";
+import { settle } from "./settle";
 
 let fx: FsFixture;
 let ext: string;

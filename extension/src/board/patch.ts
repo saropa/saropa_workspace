@@ -150,6 +150,7 @@ const words = (v: unknown, max: number): string | undefined => {
     return undefined;
   }
   const t = cleanText(v);
+  // eslint-disable-next-line no-control-regex -- text holding a control character is rejected on purpose
   return t !== "" && t.length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(t) && PRINTABLE.test(t) && !BLANKISH.test(t) ? t : undefined;
 };
 // A path that can be written into a Needs line without being split or read as markup.
