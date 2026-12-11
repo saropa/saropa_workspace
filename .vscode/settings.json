@@ -42,5 +42,10 @@
     "**/DerivedData/**": true,
     "**/.claude/worktrees/**": true
   },
-  "saropaCapture.integrations.screenshots.enabled": false
+  "saropaCapture.integrations.screenshots.enabled": false,
+  // ESLint's config and packages live in extension/, not at the repo root. Without this the
+  // ESLint extension finds neither when the root is the open folder.
+  "eslint.workingDirectories": [{ "directory": "extension", "changeProcessCWD": true }],
+  // Only TypeScript is linted; the other JavaScript in this repo has no ESLint config.
+  "eslint.validate": ["typescript"]
 }

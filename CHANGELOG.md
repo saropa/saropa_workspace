@@ -47,6 +47,16 @@ cspell:disable
 
 ---
 
+## [Unreleased]
+
+Behind-the-scenes upkeep only; nothing changes in how the extension works. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z)
+
+### Internal
+
+- ESLint now checks the extension's TypeScript: `npm run lint` runs it (type checking stays in `npm run check-types`), and a VS Code task lists the findings in the Problems panel when the folder opens.
+
+---
+
 ## [2.15.1]
 
 Folder watches now leave alone what you can already see: no alert for a new file you have open or a changed file on screen, and the unseen count clears itself. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-1)

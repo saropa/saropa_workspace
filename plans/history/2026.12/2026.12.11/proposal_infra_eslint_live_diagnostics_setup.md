@@ -1,6 +1,6 @@
 # PROPOSAL: Show lint warnings and type errors live in the Problems panel
 
-**Status: Open**
+**Status: Closed**
 
 Filed: 2026-12-11, at the owner's request, from saropa_translate.
 

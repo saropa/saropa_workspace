@@ -6,6 +6,8 @@ node_modules/**
 esbuild.js
 esbuild.test.js
 tsconfig.json
+# Lint settings for development only; the installed extension never reads them.
+eslint.config.mjs
 icon_source.svg
 **/*.map
 **/*.ts

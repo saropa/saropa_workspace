@@ -3490,7 +3490,7 @@
     "vscode:prepublish": "npm run package",
     "compile": "tsc -p ./",
     "check-types": "tsc -p ./ --noEmit",
-    "lint": "tsc -p ./ --noEmit",
+    "lint": "eslint src",
     "watch": "node esbuild.js --watch",
     "build": "node esbuild.js",
     "package": "node esbuild.js --production",
@@ -3498,10 +3498,13 @@
     "test:unit": "node esbuild.test.js"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.x",
     "@types/vscode": "^1.74.0",
     "@vscode/codicons": "^0.0.45",
     "esbuild": "^0.28.1",
-    "typescript": "^5.4.0"
+    "eslint": "^10.16.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.75.0"
   }
 }
