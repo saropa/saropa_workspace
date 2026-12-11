@@ -2,7 +2,7 @@
   "name": "saropa-workspace",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "2.15.1",
+  "version": "2.15.2",
   "publisher": "saropa",
   "license": "MIT",
   "homepage": "https://saropa.com/developers/",
