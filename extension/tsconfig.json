@@ -5,6 +5,8 @@
     "useDefineForClassFields": false,
     "outDir": "out",
     "lib": ["ES2022"],
+    // TypeScript 6 no longer auto-loads @types/*, so Node and VS Code globals must be listed.
+    "types": ["node", "vscode"],
     "sourceMap": true,
     "rootDir": "src",
     "strict": true,
