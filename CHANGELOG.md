@@ -47,9 +47,9 @@ cspell:disable
 
 ---
 
-## [Unreleased]
+## [2.15.2]
 
-Behind-the-scenes upkeep only; nothing changes in how the extension works. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#vX-Y-Z)
+Behind-the-scenes upkeep only; nothing changes in how the extension works. [saropa.com](https://saropa.com/developers/saropa-workspace/changelog/#v2-15-2)
 
 ### Internal
 
