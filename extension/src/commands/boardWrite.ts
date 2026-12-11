@@ -65,7 +65,8 @@ export async function writeFileSafe(uri: vscode.Uri, bytes: Uint8Array): Promise
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code !== "ENOENT") {
-        throw new Error("EACCES: the folder is not writable");
+        // The underlying error stays attached as the cause, for diagnosis.
+        throw new Error("EACCES: the folder is not writable", { cause: e });
       }
     }
   }

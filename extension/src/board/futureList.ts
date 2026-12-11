@@ -179,7 +179,8 @@ export function guessFields(text: string, source: FutureSource): { importance: I
 }
 
 function firstHeading(text: string): string | undefined {
-  const m = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(text.replace(/^﻿/, ""));
+  // A leading byte-order mark would stop a first-line heading from matching.
+  const m = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(text.replace(/^\uFEFF/, ""));
   return m ? m[1].replace(/[`*]/g, "").trim() || undefined : undefined;
 }
 
@@ -311,7 +312,8 @@ const MAX_OUTSIDE = 50;
 // Items a document lists outside a deferred folder: bullets under a "Later" or "Exploratory"
 // heading, and headings whose Status line says "Not started". Read-only.
 export function findOutside(input: FutureInput): FutureOutside[] {
-  const lines = input.text.replace(/^﻿/, "").split(/\r?\n/);
+  // A leading byte-order mark would stop the first line from being read as a heading.
+  const lines = input.text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const out: FutureOutside[] = [];
   let section: { level: number; why: "later" | "exploratory" } | undefined;
   const add = (title: string, line: number, why: FutureOutside["why"]): void => {

@@ -5,6 +5,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import * as os from "node:os";
+import * as nodeFs from "node:fs";
 import * as vscode from "vscode";
 import { runInBackground } from "../exec/backgroundRunner";
 import { runStatusRegistry } from "../exec/runStatus";
@@ -108,7 +109,8 @@ test("extra environment variables reach the process and the working directory is
   await finished(pinId);
   const out = runOutputs.latest(pinId)!.output;
   assert.match(out, /from-env@/);
-  assert.ok(out.includes(require("node:fs").realpathSync(cwd)));
+  // The child reports its resolved directory, so a symlinked temp folder must be resolved too.
+  assert.ok(out.includes(nodeFs.realpathSync(cwd)));
 });
 
 test("a failure whose output suggests a fix command offers to run it", async () => {

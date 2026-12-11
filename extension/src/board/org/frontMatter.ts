@@ -22,7 +22,8 @@ function listOf(inline: string, block: string[]): string[] {
 // Reads only the first MAX_LINES lines and returns empty on any malformed block, so a large or odd file never costs a full parse or throws.
 export function readFrontMatter(text: string): FrontMatter {
   const none: FrontMatter = { tags: [], needs: [] };
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/, MAX_LINES);
+  // A leading byte-order mark would hide the opening "---".
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/, MAX_LINES);
   if (lines[0]?.trim() !== "---") {
     return none;
   }

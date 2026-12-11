@@ -104,7 +104,9 @@ test("quoted arguments with spaces survive parsing", async () => {
 test("the name prompt rejects a blank name", async () => {
   const { prompts } = answers("", "ok");
   await duplicateWithArgs(store().s, file());
-  const validate = prompts[1]?.validateInput!;
+  const validate = prompts[1]?.validateInput;
+  // Fails here with a clear message if the name prompt carries no validator.
+  assert.ok(validate, "the name prompt has a validator");
   assert.match(validate("   ")!, /Enter a name/);
   assert.equal(validate("fine"), undefined);
 });

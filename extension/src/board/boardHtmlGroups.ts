@@ -83,7 +83,12 @@ export function cardsFor(model: BoardModel, by: GroupBy, t: BoardStrings): Card[
     if (by === "group") {
       const g = i.group;
       const top = g?.parentView ?? g;
-      g && top ? put(top.id, top.name, i, { byUser: top.byUser === true, handoff: i.id, group: top }, top === g ? undefined : g) : put("", pl(t, "groupNoGroup"), i);
+      // A document in a subgroup goes under its parent's card; one with no group goes in the unnamed card.
+      if (g && top) {
+        put(top.id, top.name, i, { byUser: top.byUser === true, handoff: i.id, group: top }, top === g ? undefined : g);
+      } else {
+        put("", pl(t, "groupNoGroup"), i);
+      }
     } else if (by === "status") {
       const lane = laneOf(i);
       put(lane, lane === "red" ? t.resolveNow : lane === "purple" ? t.inProgress : t.workOn, i);

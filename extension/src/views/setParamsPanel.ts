@@ -34,8 +34,9 @@ import { SET_PARAMS_SCRIPT } from "./setParamsScript";
 // static shell with no per-shortcut string ever concatenated into executable JS.
 
 // The wire shape for one token row, built host-side so the client carries no logic
-// about token kinds or where a remembered value comes from.
-interface FieldWire {
+// about token kinds or where a remembered value comes from. Exported so tests read posted
+// messages with the same shape.
+export interface FieldWire {
   raw: string;
   kind: InteractiveToken["kind"];
   label: string;

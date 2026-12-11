@@ -19,7 +19,7 @@ import {
 } from "./_stub/vscode";
 import { fakeContext } from "./_stub/context";
 import { promptMemory } from "../exec/promptMemory";
-import { SetParamsPanel } from "../views/setParamsPanel";
+import { SetParamsPanel, type FieldWire } from "../views/setParamsPanel";
 import { Shortcut } from "../model/shortcut";
 
 // A macrotask boundary: Node fully drains the microtask queue (however many
@@ -34,10 +34,13 @@ function shortcutWith(id: string, exec: Shortcut["exec"]): Shortcut {
   return { id, path: "x", scope: "project", order: 0, exec };
 }
 
-function lastFields(panel: FakeWebviewPanel): any[] {
+// The stub records messages as unknown; these are the host-to-client shapes the tests read.
+type Posted = { type: string };
+
+function lastFields(panel: FakeWebviewPanel): FieldWire[] {
   const initMsgs = panel.webview.postedMessages.filter(
-    (m: any) => m.type === "init"
-  ) as Array<{ type: string; fields: any[] }>;
+    (m) => (m as Posted).type === "init"
+  ) as Array<Posted & { fields: FieldWire[] }>;
   return initMsgs[initMsgs.length - 1].fields;
 }
 
@@ -74,9 +77,11 @@ test("show() posts init with one field per token, seeded from promptMemory", asy
   const fields = lastFields(panel!);
   assert.equal(fields.length, 2);
   const target = fields.find((f) => f.raw === "${prompt:Target}");
+  assert.ok(target);
   assert.equal(target.value, "server1");
   assert.equal(target.answered, true);
   const pick = fields.find((f) => f.raw === "${pick:dev,prod}");
+  assert.ok(pick);
   assert.equal(pick.answered, false);
   assert.deepEqual(pick.options, ["dev", "prod"]);
 });
@@ -136,7 +141,8 @@ test("reset clears one token's memory and re-posts init reflecting the change, w
   assert.equal(panel!.disposed, false);
 
   const fields = lastFields(panel!);
-  const target = fields.find((f: any) => f.raw === "${prompt:Target}");
+  const target = fields.find((f) => f.raw === "${prompt:Target}");
+  assert.ok(target);
   assert.equal(target.value, "");
   assert.equal(target.answered, false);
 });
@@ -150,7 +156,9 @@ test("browse posts the picked folder back for the requesting field only", async 
   panel!.webview.__receiveFromClient({ type: "browse", raw: "${pickFolder:Log folder}" });
   await flush();
 
-  const browsed = panel!.webview.postedMessages.find((m: any) => m.type === "browsed") as any;
+  const browsed = panel!.webview.postedMessages.find((m) => (m as Posted).type === "browsed") as
+    | (Posted & { raw: string; value: string })
+    | undefined;
   assert.ok(browsed);
   assert.equal(browsed.raw, "${pickFolder:Log folder}");
   assert.equal(browsed.value, "/work/logs");

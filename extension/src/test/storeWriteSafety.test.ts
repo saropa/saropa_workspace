@@ -32,7 +32,9 @@ let roots: string[];
 let context: ExtensionContext;
 let store: ShortcutStore;
 const configOf = (root: string): string => `${root}/.saropa/saropa-workspace.json`;
-const pinsIn = (root: string): Array<Record<string, any>> =>
+// Only the saved fields that these tests read.
+type SavedPin = { id: string; label?: string; masked?: boolean };
+const pinsIn = (root: string): SavedPin[] =>
   JSON.parse(nodeFs.readFileSync(configOf(root), "utf8")).pins;
 const uriOf = (root: string): string => Uri.file(root).toString();
 const openFolders = (names: string[]): void =>

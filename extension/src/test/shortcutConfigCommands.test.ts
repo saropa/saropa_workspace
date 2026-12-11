@@ -56,9 +56,10 @@ const asChild = (c: FakeChild): ChildProcess => c as unknown as ChildProcess;
 // fake child never sees one and the real command would be aimed at a made-up pid. Spawn is replaced
 // for the test and the request is reported in one platform-neutral form: the signal name, or the
 // taskkill arguments.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 // Typed with a concrete `spawn` key: over Record<string, unknown> the method-name parameter of
 // mock.method resolves to `never`, which made the mock `never` and broke every use of it under strict.
+// require, not import: mock.method needs the mutable module object itself.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const cpBag = require("node:child_process") as { spawn: (...args: unknown[]) => unknown };
 async function killRequest(child: FakeChild, act: () => Promise<unknown>): Promise<string[]> {
   const spawnMock = mock.method(cpBag, "spawn", () => ({}));

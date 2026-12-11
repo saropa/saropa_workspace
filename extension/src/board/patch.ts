@@ -135,6 +135,9 @@ const CHANGE_KEYS = new Set(["op", "item", "to", "on", "group", "reason", "rev"]
 const PATCH_KEYS = new Set(["schema", "basedOn", "changes"]);
 // Characters that show nothing or reorder text: soft hyphen, fillers, zero-width and format
 // characters, bidi controls, variation selectors, the BOM and the Unicode tag characters.
+// The class lists combining marks and variation selectors on purpose: with the u flag each is
+// matched as its own code point, so each one is removed wherever it appears.
+// eslint-disable-next-line no-misleading-character-class
 const HIDDEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\uffa0\ufe00-\ufe0f\ufeff\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 // A text made only of spaces, format and control characters, bare marks and blank Braille shows nothing.
 const BLANKISH = /^[\p{Zs}\p{Cf}\p{Cc}\p{Mn}\u2800-\u28ff]+$/u;

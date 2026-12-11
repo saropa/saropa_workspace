@@ -20,7 +20,7 @@ import { formatBytes } from "../utils/formatBytes";
 // callable function, so a test can invoke it exactly as a webview's inline <script>
 // would invoke its own copy.
 function compile(fnName: string, source: string): (...args: unknown[]) => unknown {
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- intentional: this
+  // Intentional: this
   // compiles our own generated-JS-text fixture, not external/user input (see header).
   return new Function(`${source}\nreturn ${fnName};`)() as (...args: unknown[]) => unknown;
 }

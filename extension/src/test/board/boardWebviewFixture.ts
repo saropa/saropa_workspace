@@ -42,6 +42,8 @@ function patchFakeDom(): void {
     Object.defineProperty(proto, "isConnected", {
       configurable: true,
       get(this: FakeElement): boolean {
+        // `this` is the first node of the walk, not an alias kept for a closure.
+        // eslint-disable-next-line @typescript-eslint/no-this-alias
         for (let n: FakeElement | null = this; n; n = n.parentNode) {
           if (n instanceof FakeDocument) {
             return true;

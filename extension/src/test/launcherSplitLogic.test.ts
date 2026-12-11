@@ -25,7 +25,7 @@ const RIGHT_LIMITS: PanelLimits = { min: 200, max: 480, defaultWidth: 260 };
 // does for escapeHtmlJs/formatBytesJs (see that file's header for why `new Function` is
 // safe here: the source is our own literal, not external input).
 function compile(fnName: string): (...args: unknown[]) => unknown {
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- intentional: compiles
+  // Intentional: compiles
   // our own generated-JS-text fixture, not external/user input.
   return new Function(`${panelWidthMathJs()}\nreturn ${fnName};`)() as (
     ...args: unknown[]

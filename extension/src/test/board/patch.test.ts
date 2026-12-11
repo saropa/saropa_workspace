@@ -177,12 +177,12 @@ test("schema version 0 and a leading zero are refused; only version 1 is read", 
 test("group names and reasons are normalized; hidden characters go; look-alike group names are refused", () => {
   const tag = String.fromCodePoint(0xe0041);
   const c = ok(checkPatch(patch([
-    { op: "setGroup", item: "app:a.md", group: `Store​ launch${tag}­`, reason: "ｆｕｌｌ️width" },
-    { op: "setGroup", item: "lib:c.md", group: "Hiddenㅤ", reason: "x" },
+    { op: "setGroup", item: "app:a.md", group: `Store\u200b launch${tag}\u00ad`, reason: "ｆｕｌｌ\ufe0fwidth" },
+    { op: "setGroup", item: "lib:c.md", group: "Hidden\u3164", reason: "x" },
     { op: "setGroup", item: "lib:c.md", group: "Bad\u0007name", reason: "x" },
     { op: "setGroup", item: "lib:c.md", group: "launch", reason: "x" },
-    { op: "setGroup", item: "lib:c.md", group: "LAUNCH​", reason: "x" },
-    { op: "setGroup", item: "lib:c.md", group: "private", reason: "x" },
+    { op: "setGroup", item: "lib:c.md", group: "LAUNCH\u200b", reason: "x" },
+    { op: "setGroup", item: "lib:c.md", group: "\ue000private", reason: "x" },
   ]), targets, STATUSES));
   assert.deepEqual(c.rows.map((r) => [r.change.group, r.change.reason]), [["Store launch", "fullwidth"], ["Hidden", "x"]]);
   assert.deepEqual(c.refused.map((r) => r.reason), ["badValue", "lookalike", "lookalike", "badValue"]);

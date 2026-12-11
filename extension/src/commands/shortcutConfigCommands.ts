@@ -248,7 +248,8 @@ function registerScheduleTriggerCommands(
     if (!promoted) {
       return;
     }
-    await ScheduleEditorPanel.show(context, store, promoted);
+    // Not awaited: show() is synchronous and returns nothing.
+    ScheduleEditorPanel.show(context, store, promoted);
   });
   regShortcut("saropaWorkspace.configureTriggers", unlessShared(store, (shortcut) => configureTriggers(store, shortcut)));
 

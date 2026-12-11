@@ -295,6 +295,8 @@ export class FakeElement extends FakeNode {
   // Walks up from this element (inclusive) to the first one matching the selector.
   closest(selector: string): FakeElement | null {
     const parsed = parseSelectorList(selector);
+    // `this` is the first node of the walk, not an alias kept for a closure.
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     for (let n: FakeElement | null = this; n; n = n.parentNode) {
       if (parsed.some((c) => matchesComplex(n!, c))) {
         return n;

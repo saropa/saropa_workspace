@@ -61,7 +61,8 @@ test("the gate checks, latches and then shows, in that order, and never shows tw
 });
 
 test("the gate does not latch when there is nothing to show, so a later check can still offer it", async () => {
-  let value: number | undefined;
+  // Starts with nothing to show; the check reads it before it is given a value below.
+  let value: number | undefined = undefined;
   const shown: number[] = [];
   const run = (): Promise<void> => gatedNotice(memento(), "k", () => value, (v) => void shown.push(v));
   await run();

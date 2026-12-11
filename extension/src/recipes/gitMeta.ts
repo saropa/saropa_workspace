@@ -66,7 +66,8 @@ function extractAnyRemoteUrl(config: string): string | undefined {
 // pick GitHub/GitLab/Bitbucket-specific paths) and the owner/repo pair. Returns
 // undefined for a URL shape none of the three forms match.
 export function normalizeRemote(raw: string): GitRemote | undefined {
-  let url = raw.trim();
+  // Trimmed because git output carries a trailing newline.
+  const url = raw.trim();
   // scp-style: git@github.com:owner/repo(.git)
   const scp = /^[\w.-]+@([\w.-]+):(.+)$/.exec(url);
   let host: string;

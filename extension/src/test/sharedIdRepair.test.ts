@@ -31,7 +31,19 @@ import { getOutputChannel } from "../exec/terminalRunner";
 let dir: string;
 let store: ShortcutStore;
 const configPath = (): string => `${dir}/.saropa/saropa-workspace.json`;
-const read = (): Record<string, any> => JSON.parse(nodeFs.readFileSync(configPath(), "utf8"));
+// Only the parts of the saved file that these tests read.
+interface SavedPin {
+  id: string;
+  custom?: number;
+  triggers: Array<{ pinId: string }>;
+  exec: { dependsOn: string };
+}
+interface SavedDoc {
+  extra: unknown;
+  pins: SavedPin[];
+  sets: Array<{ note?: string; pins: SavedPin[] }>;
+}
+const read = (): SavedDoc => JSON.parse(nodeFs.readFileSync(configPath(), "utf8"));
 
 // A hand-edited file: two shortcuts with one id, a trigger on it, and unknown fields.
 const DOC = {
